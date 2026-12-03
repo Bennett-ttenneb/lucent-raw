@@ -800,6 +800,8 @@ export interface Mask {
   name: string
   visible: boolean
   invert: boolean
+  /** how strongly the mask applies, 0 to 100 (100 when left out) */
+  amount?: number
   shape: MaskShape
   /** More shapes combined with the first, one after another. */
   parts: MaskPart[]

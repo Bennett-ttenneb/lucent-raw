@@ -3996,7 +3996,7 @@ mod tests {
         let (_s, _c, mut cat, ids) = setup_imported();
         let id = ids[0];
         let with = Recipe {
-            masks: vec![Mask { id: "m".into(), name: "A".into(), visible: true, invert: false, parts: Vec::new(), shape: Shape::Linear { x1: 0.0, y1: 0.0, x2: 1.0, y2: 1.0, feather: 0.5 }, adjust: LocalAdjust { exposure: 1.0, ..Default::default() } }],
+            masks: vec![Mask { id: "m".into(), name: "A".into(), visible: true, amount: 100.0, invert: false, parts: Vec::new(), shape: Shape::Linear { x1: 0.0, y1: 0.0, x2: 1.0, y2: 1.0, feather: 0.5 }, adjust: LocalAdjust { exposure: 1.0, ..Default::default() } }],
             ..Default::default()
         };
         cat.develop_save(id, &with, None).unwrap();

@@ -43,7 +43,7 @@ mod tests {
         for name in names.split(',') {
             let path = Path::new(&dir).join(format!("{name}.CR2"));
             say(format!("\n=== {name}"));
-            let t = Instant::now();
+            let t = std::time::Instant::now();
             let decoded = crate::media::edited_picture(&path, 2048, None);
             let img = match decoded {
                 Ok(i) => i.to_rgb8(),
@@ -58,7 +58,7 @@ mod tests {
             say(format!("camera {:?} {:?}, ISO {iso}", meta.make, meta.model));
 
             // AI denoise on the middle of the picture, and on the whole picture once
-            let t = Instant::now();
+            let t = std::time::Instant::now();
             match crate::denoise::denoise(&img, iso, 0.8, &|_, _| {}) {
                 Ok(d) => {
                     say(format!("AI denoise, whole 2048 px picture: {}", secs(t)));
@@ -81,7 +81,7 @@ mod tests {
             }
 
             // depth
-            let t = Instant::now();
+            let t = std::time::Instant::now();
             match crate::depth::find_depth(&img) {
                 Ok(m) => {
                     say(format!("depth map: {}", secs(t)));
@@ -91,11 +91,11 @@ mod tests {
             }
 
             // object: look once, then point at the middle
-            let t = Instant::now();
+            let t = std::time::Instant::now();
             match crate::object::look(&img, name) {
                 Ok(seen) => {
                     say(format!("object model looked at the picture: {}", secs(t)));
-                    let t = Instant::now();
+                    let t = std::time::Instant::now();
                     match crate::object::pick(&seen, 0.5, 0.5, None) {
                         Ok((m, score)) => {
                             let cover = m.pixels().filter(|p| p[0] > 127).count() as f32 / (m.width() * m.height()) as f32;
@@ -117,10 +117,10 @@ mod tests {
 
             // enlarge: a 300 x 225 piece, 4 times, smooth against AI
             let piece = crop(&img, img.width() / 2 - 150, img.height() / 2 - 112, 300, 225);
-            let t = Instant::now();
+            let t = std::time::Instant::now();
             let smooth = crate::upscale::smooth(&piece, 1200, 900);
             say(format!("enlarge smooth 4x of a 300x225 piece: {}", secs(t)));
-            let t = Instant::now();
+            let t = std::time::Instant::now();
             match crate::upscale::ai_x4(&piece, &|_, _| {}) {
                 Ok(a) => {
                     say(format!("enlarge AI 4x of a 300x225 piece: {} (result {}x{})", secs(t), a.width(), a.height()));
@@ -130,14 +130,14 @@ mod tests {
             }
 
             // dust
-            let t = Instant::now();
+            let t = std::time::Instant::now();
             let dust = crate::spots::find_dust(&img);
             say(format!("find dust: {} spots in {}", dust.len(), secs(t)));
             say(format!("strongest: {:?}", dust.iter().take(6).map(|d| (format!("{:.2},{:.2}", d.x, d.y), d.strength as i32)).collect::<Vec<_>>()));
 
             // DNG
             let dng = out.join(format!("{name}.dng"));
-            let t = Instant::now();
+            let t = std::time::Instant::now();
             match crate::dngout::convert(&path, &dng, false) {
                 Ok(()) => {
                     let size = std::fs::metadata(&dng).map(|m| m.len()).unwrap_or(0);
@@ -169,14 +169,14 @@ mod enlarge_speed {
     #[ignore]
     fn how_long_the_enlarger_takes() {
         let tile = RgbImage::from_fn(96, 96, |x, y| image::Rgb([(x * 2) as u8, (y * 2) as u8, 90]));
-        let t = Instant::now();
+        let t = std::time::Instant::now();
         crate::upscale::ai_x4(&tile, &|_, _| {}).unwrap();
         println!("first call, one tile (includes loading the model): {:.1} s", t.elapsed().as_secs_f32());
-        let t = Instant::now();
+        let t = std::time::Instant::now();
         crate::upscale::ai_x4(&tile, &|_, _| {}).unwrap();
         println!("second call, one tile: {:.1} s", t.elapsed().as_secs_f32());
         let big = RgbImage::from_fn(300, 225, |x, y| image::Rgb([(x % 256) as u8, (y % 256) as u8, 90]));
-        let t = Instant::now();
+        let t = std::time::Instant::now();
         crate::upscale::ai_x4(&big, &|_, _| {}).unwrap();
         println!("300x225 (12 tiles): {:.1} s", t.elapsed().as_secs_f32());
     }
@@ -206,10 +206,10 @@ mod retouch_check {
             println!("\n=== {name}");
             let path = Path::new(&dir).join(format!("{name}.CR2"));
             let img = crate::media::edited_picture(&path, 2048, None).unwrap().to_rgb8();
-            let t = Instant::now();
+            let t = std::time::Instant::now();
             let faces = crate::faces::detect(&img).unwrap();
             println!("faces: {} in {:.2} s", faces.len(), t.elapsed().as_secs_f32());
-            let t = Instant::now();
+            let t = std::time::Instant::now();
             let advice = crate::advisor::advise(&img, &faces, &crate::develop::Recipe::default());
             println!("advise: {:.2} s", t.elapsed().as_secs_f32());
             println!("skin: {:?}", advice.skin);
@@ -232,16 +232,16 @@ mod retouch_check {
             p.teeth.brightness = std::env::var("T").ok().and_then(|v| v.parse().ok()).unwrap_or(15.0);
             p.eyes.both.iris = 10.0;
             p.eyes.both.sclera = 15.0;
-            let t = Instant::now();
+            let t = std::time::Instant::now();
             let after = crate::portrait::apply_portraits(&img, &[p.clone()]);
             println!("retouch (all tools, first time, with the face parser) at 2048 px: {:.2} s", t.elapsed().as_secs_f32());
-            let t = Instant::now();
+            let t = std::time::Instant::now();
             let _ = crate::portrait::apply_portraits(&img, &[p.clone()]);
             println!("retouch (all tools, parser remembered) at 2048 px: {:.2} s", t.elapsed().as_secs_f32());
             let mut s = p.clone();
             s.teeth = Default::default();
             s.eyes = Default::default();
-            let t = Instant::now();
+            let t = std::time::Instant::now();
             let _ = crate::portrait::apply_portraits(&img, &[s]);
             println!("retouch (skin only) at 2048 px: {:.2} s", t.elapsed().as_secs_f32());
             let f = &faces[0];
@@ -318,6 +318,31 @@ mod face_finding_check {
 mod headshot_check {
     use image::RgbImage;
     use std::path::Path;
+
+    /// LUCENT_FILES=<a.jpg,b.jpg> LUCENT_REAL_OUT=<folder>: the Highlights and Shadows sliders on real photographs, as one strip:
+    /// untouched, Highlights -50, Highlights -100, and Highlights -100 with Shadows +60.
+    #[test]
+    #[ignore]
+    fn highlights_and_shadows_on_real_photographs() {
+        let (Ok(files), Ok(out)) = (std::env::var("LUCENT_FILES"), std::env::var("LUCENT_REAL_OUT")) else { return };
+        std::fs::create_dir_all(&out).unwrap();
+        for file in files.split(',') {
+            let path = Path::new(file);
+            let name = path.file_stem().unwrap().to_string_lossy().to_string();
+            let img = crate::media::edited_picture(path, 1000, None).unwrap().to_rgb8();
+            let variants = [(0.0, 0.0), (-50.0, 0.0), (-100.0, 0.0), (-100.0, 60.0)];
+            let (w, h) = img.dimensions();
+            let mut strip = RgbImage::new(w * variants.len() as u32, h);
+            for (i, (hi, sh)) in variants.iter().enumerate() {
+                let t = std::time::Instant::now();
+                let r = crate::develop::Recipe { highlights: *hi, shadows: *sh, ..Default::default() };
+                let o = crate::develop::apply_tone(&img, &r);
+                println!("{name}: highlights {hi}, shadows {sh}: {:.2}s", t.elapsed().as_secs_f32());
+                image::imageops::overlay(&mut strip, &o, (i as u32 * w) as i64, 0);
+            }
+            strip.save(Path::new(&out).join(format!("{name}-highlights.png"))).unwrap();
+        }
+    }
 
     /// LUCENT_FILES=<a.jpg,b.jpg> LUCENT_REAL_OUT=<folder>: Auto retouch on any photographs, saved as a close before/after of the face.
     /// LUCENT_SKIN="blemishes,dark,amount,texture,tone,shine,colour,body" overrides what Auto retouch sets.

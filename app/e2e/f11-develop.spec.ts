@@ -556,7 +556,7 @@ test.describe('F05 develop: presets, snapshots and copy settings', () => {
     await openDevelop(page)
     await setSlider(page, 'Saturation', '30')
     await presets(page).getByRole('button', { name: 'Open shadows' }).click()
-    await expect(slider(page, 'Shadows')).toHaveValue('60')
+    await expect(slider(page, 'Shadows')).toHaveValue('68')
     await expect(slider(page, 'Saturation')).toHaveValue('30')
   })
 
@@ -1122,6 +1122,20 @@ test.describe('F06 masks: ranges and combining', () => {
   const history = (page: Page) => page.getByRole('list', { name: /Edit history/ })
   const slider = (page: Page, name: string) => panel(page).getByRole('slider', { name, exact: true })
   const layer = (page: Page) => page.locator('svg.mask-layer')
+
+  test('F06-A1 Amount scales a mask: it starts at 100, can be changed and reset, and is a history step', async ({ page }) => {
+    await openDevelop(page)
+    await add(page, '+ Linear')
+    await expect(slider(page, 'Amount')).toHaveValue('100')
+    const box = panel(page).getByRole('textbox', { name: 'Amount value', exact: true })
+    await box.click()
+    await box.fill('40')
+    await box.press('Enter')
+    await expect(slider(page, 'Amount')).toHaveValue('40')
+    await expect(history(page).getByRole('button', { name: /Linear gradient 1: amount/ })).toBeVisible()
+    await slider(page, 'Amount').dblclick()
+    await expect(slider(page, 'Amount')).toHaveValue('100')
+  })
 
   test('F06-R1 a luminance range is a mask of its own: sliders, no handles on the picture', async ({ page }) => {
     await openDevelop(page)

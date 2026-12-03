@@ -10,7 +10,12 @@ Thank you for trying Lucent Raw. This is an early version (0.1). It is a RAW pho
 - **It is free.** There is no trial and no licence key.
 - **Back up the catalog before updating**: Catalogs window > Automatic backups. The program does this by itself once a day and before any catalog upgrade.
 
-## New in this build (Beta 1)
+## New in this build (Beta 2)
+
+- **Highlights and Shadows feel more like Lightroom.** They were too sensitive: a small move did a lot. Now the first half of each slider does much less, and a full Highlights pull darkens the brightest tones by about a stop instead of nearly two. They also work from the brightness of the surrounding area, so a bright window or sky comes down as a whole and keeps its texture, with no glow around edges. The built-in presets and Auto tone were adjusted so they look the same as before; their slider numbers are higher because of that (Open shadows now shows Shadows 68, for example). Please try Highlights on a bright sky or window and tell me if it feels right, or still too strong or too weak.
+- **Masks have an Amount slider** (0 to 100), like Lightroom's: how strongly the mask's adjustments apply. 100 is the full effect, and photos edited before Beta 2 keep 100.
+
+## Before that (Beta 1)
 
 - **This is Lucent Raw Beta 1.** The "test" numbers are finished: what was test 20 is the first beta, with the same features. Beta 2, 3 and so on will follow. The program's update notice understands the new names, but copies older than Beta 1 do not, so this one needs to be installed by hand.
 

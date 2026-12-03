@@ -488,6 +488,30 @@ function MaskEditor({ mask }: { mask: Mask }) {
       <ShapeSettings mask={mask} part={part} />
 
       <fieldset className="sgroup">
+        <legend>Strength</legend>
+        <SliderRow
+          id={`sl-mask-${mask.id}-amount`}
+          label="Amount"
+          value={mask.amount ?? 100}
+          min={0}
+          max={100}
+          step={1}
+          digits={0}
+          neutral={100}
+          onLive={(v) => store().live({ masks: withMask(store().recipe, mask.id, { amount: v }) })}
+          onCommit={() => {
+            const v = Math.round(maskById(store().recipe, mask.id)?.amount ?? 100)
+            void store().commit({ label: `${mask.name}: amount`, deltaText: null, valueText: String(v) })
+          }}
+          onReset={() => {
+            store().live({ masks: withMask(store().recipe, mask.id, { amount: 100 }) })
+            void store().commit({ label: `${mask.name}: amount`, deltaText: null, valueText: '100' })
+          }}
+        />
+        <p className="hint">How strongly the adjustments below apply where this mask covers. 100 is the full effect.</p>
+      </fieldset>
+
+      <fieldset className="sgroup">
         <legend>Adjustments</legend>
         {MASK_ADJUSTMENTS.map((d) => (
           <SliderRow

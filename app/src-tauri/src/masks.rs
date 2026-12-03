@@ -19,6 +19,10 @@ fn yes() -> bool {
     true
 }
 
+fn full() -> f32 {
+    100.0
+}
+
 /// The adjustments a mask applies. All zero means the mask does nothing.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -150,6 +154,9 @@ pub struct Mask {
     pub visible: bool,
     #[serde(default)]
     pub invert: bool,
+    /// How strongly the mask applies, 0 to 100 (Lightroom's Amount): 100 is the full effect, 50 half of it, 0 none.
+    #[serde(default = "full")]
+    pub amount: f32,
     pub shape: Shape,
     /// More shapes, combined one after another with the first. Empty for a simple mask.
     #[serde(default)]
@@ -210,6 +217,7 @@ impl Mask {
             name: self.name.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(100).collect(),
             visible: self.visible,
             invert: self.invert,
+            amount: if self.amount.is_finite() { self.amount.clamp(0.0, 100.0) } else { 100.0 },
             shape: sanitize_shape(&self.shape),
             parts: self.parts.iter().take(MAX_PARTS).map(|p| Part { op: p.op, shape: sanitize_shape(&p.shape) }).collect(),
             adjust: self.adjust.sanitized(),
@@ -261,6 +269,12 @@ pub fn mask_weights_with(mask: &Mask, ox: u32, oy: u32, w: u32, h: u32, fw: u32,
     if mask.invert {
         for v in out.iter_mut() {
             *v = 1.0 - *v;
+        }
+    }
+    if mask.amount < 100.0 {
+        let k = mask.amount.clamp(0.0, 100.0) / 100.0;
+        for v in out.iter_mut() {
+            *v *= k;
         }
     }
     out
@@ -597,7 +611,7 @@ mod tests {
     use image::{ImageBuffer, Rgb};
 
     fn mask(shape: Shape, adjust: LocalAdjust) -> Mask {
-        Mask { id: "m1".into(), name: "Test".into(), visible: true, invert: false, parts: Vec::new(), shape, adjust }
+        Mask { id: "m1".into(), name: "Test".into(), visible: true, amount: 100.0, invert: false, parts: Vec::new(), shape, adjust }
     }
     fn linear(x1: f32, y1: f32, x2: f32, y2: f32, feather: f32) -> Shape {
         Shape::Linear { x1, y1, x2, y2, feather }
@@ -631,6 +645,30 @@ mod tests {
         // a degenerate line (both points the same) does not break
         let flat = mask_weights(&mask(linear(0.5, 0.5, 0.5, 0.5, 0.5), LocalAdjust::default()), 0, 0, 20, 20, 20, 20);
         assert!(flat.iter().all(|v| v.is_finite()));
+    }
+
+    #[test]
+    fn amount_scales_the_whole_mask_and_is_kept_in_range() {
+        let shape = Shape::Radial { cx: 0.5, cy: 0.5, rx: 0.4, ry: 0.4, angle: 0.0, feather: 0.0 };
+        let full = mask_weights(&mask(shape.clone(), LocalAdjust::default()), 0, 0, 100, 100, 100, 100);
+        let mut half = mask(shape.clone(), LocalAdjust::default());
+        half.amount = 50.0;
+        let w = mask_weights(&half, 0, 0, 100, 100, 100, 100);
+        assert!((at(&full, 100, 50, 50) - 1.0).abs() < 1e-5 && (at(&w, 100, 50, 50) - 0.5).abs() < 1e-5, "half the effect where the mask is full");
+        assert!(at(&w, 100, 2, 2).abs() < 1e-5, "and nothing where it was nothing");
+        // inverted, the amount still scales what is covered
+        half.invert = true;
+        assert!((at(&mask_weights(&half, 0, 0, 100, 100, 100, 100), 100, 2, 2) - 0.5).abs() < 1e-5);
+        // a recipe saved before Amount existed means 100, and a silly value is brought into range
+        let old: Mask = serde_json::from_str(r#"{"id":"m","shape":{"type":"luminance","lo":0.0,"hi":1.0,"smooth":0.1}}"#).unwrap();
+        assert_eq!(old.amount, 100.0);
+        let mut silly = half.clone();
+        silly.amount = f32::NAN;
+        assert_eq!(silly.sanitized().amount, 100.0);
+        silly.amount = 900.0;
+        assert_eq!(silly.sanitized().amount, 100.0);
+        silly.amount = -5.0;
+        assert_eq!(silly.sanitized().amount, 0.0);
     }
 
     #[test]
@@ -1106,6 +1144,7 @@ mod tests {
             id: "x".repeat(200),
             name: "  lots   of   space ".into(),
             visible: true,
+            amount: 100.0,
             invert: false,
             parts: Vec::new(),
             shape: Shape::Radial { cx: f32::NAN, cy: 9.0, rx: -3.0, ry: 99.0, angle: 1e9, feather: 7.0 },

@@ -587,16 +587,29 @@ fn linear_to_srgb(v: f32) -> f32 {
     }
 }
 
+/// A slider position (-1 to 1) with its sign kept and its size raised to `power`: gentler near the middle, the same at the ends.
+fn eased(v: f32, power: f32) -> f32 {
+    v.signum() * v.abs().powf(power)
+}
+
+/// How far Highlights and Shadows move a tone `x` (encoded, 0..1). Highlights and Shadows ease in (the first half of the slider does well under
+/// half the work, as in Lightroom, where small moves are subtle), and Highlights tops out lower, so -100 darkens the brightest tones by about
+/// a stop, not nearly two. Shadows is a narrow bump near the dark end, so lifting shadows does not lift the midtones. Highlights is a ramp that
+/// starts above the midtones and then stays level to white, so pulling highlights down does not darken the midtones (which would read as lower
+/// exposure) and a bright sky or window comes down evenly, right up to pure white, with no rim where the picture meets something darker.
+fn highlight_shadow_shift(x: f32, highlights: f32, shadows: f32) -> f32 {
+    let ramp = ((x - 0.45) / 0.5).clamp(0.0, 1.0);
+    eased(shadows / 100.0, 1.3) * 0.30 * 14.9 * x * (1.0 - x).powi(5) + eased(highlights / 100.0, 1.5) * 0.24 * ramp * ramp * (3.0 - 2.0 * ramp)
+}
+
 /// The tone curve on encoded values (0..1). Pure, so it can be tested on its own.
 pub fn tone_curve(x: f32, r: &Recipe) -> f32 {
     let x = x.clamp(0.0, 1.0);
     let mut y = x;
-    // blacks and whites move the two ends; shadows peak near a sixth and highlights near five sixths of the range. The bumps are narrow
-    // (14.9 scales each to 1) so pulling highlights down does not darken the midtones, which would read as lower exposure.
+    // blacks and whites move the two ends; shadows peak near a sixth and highlights near five sixths of the range (14.9 scales each bump to 1).
     y += (r.blacks / 100.0) * 0.18 * (1.0 - x).powi(4);
     y += (r.whites / 100.0) * 0.18 * x.powi(4);
-    y += (r.shadows / 100.0) * 0.30 * 14.9 * x * (1.0 - x).powi(5);
-    y += (r.highlights / 100.0) * 0.30 * 14.9 * x.powi(5) * (1.0 - x);
+    y += highlight_shadow_shift(x, r.highlights, r.shadows);
     let y = y.clamp(0.0, 1.0);
     let c = r.contrast / 100.0;
     let s = y * y * (3.0 - 2.0 * y);
@@ -858,9 +871,28 @@ pub fn apply_tone(img: &RgbImage, recipe: &Recipe) -> RgbImage {
         let f = p - i as f32;
         enc_lut[i] * (1.0 - f) + enc_lut[i + 1] * f
     };
-    // tone curve as a table over encoded values
+    // Highlights and Shadows are local, as in Lightroom: the shift each pixel gets is the one for the brightness of its surroundings (a blurred
+    // copy), so a bright sky is pulled down as a whole and its texture is kept instead of being squeezed by a curve. A pixel can only be
+    // treated as a little brighter or darker than itself (LOCAL_REACH), which stops a halo of the wrong shift around a hard edge.
+    const LOCAL_REACH: f32 = 0.12;
+    let local = r.highlights.abs() > 1e-4 || r.shadows.abs() > 1e-4;
+    let (w, h) = (img.width() as usize, img.height() as usize);
+    let src = img.as_raw();
+    let base: Option<Vec<f32>> = local.then(|| {
+        let mut plane = vec![0f32; w * h];
+        par_bands(&mut plane, w, |y0, band| {
+            for (k, o) in band.iter_mut().enumerate() {
+                let i = (y0 * w + k) * 3;
+                let (l0, l1, l2) = (lin[src[i] as usize] * ((r.temperature / 100.0 * 0.35).exp()), lin[src[i + 1] as usize] * (-r.tint / 100.0 * 0.25).exp(), lin[src[i + 2] as usize] * (-r.temperature / 100.0 * 0.35).exp());
+                *o = enc((0.2126 * l0 + 0.7152 * l1 + 0.0722 * l2) * 2f32.powf(r.exposure));
+            }
+        });
+        blur_plane(&plane, w, h, (w.max(h) as f32 * 0.012).max(2.0))
+    });
+    // tone curve as a table over encoded values (without Highlights and Shadows when those are done locally)
     const N: usize = 1024;
-    let curve: Vec<f32> = (0..=N).map(|i| tone_curve(i as f32 / N as f32, &r)).collect();
+    let global = if local { Recipe { highlights: 0.0, shadows: 0.0, ..r.clone() } } else { r.clone() };
+    let curve: Vec<f32> = (0..=N).map(|i| tone_curve(i as f32 / N as f32, &global)).collect();
     let lut = |v: f32| {
         let p = v.clamp(0.0, 1.0) * N as f32;
         let i = (p as usize).min(N - 1);
@@ -912,12 +944,10 @@ pub fn apply_tone(img: &RgbImage, recipe: &Recipe) -> RgbImage {
     let vib = r.vibrance / 100.0;
     let profile = if r.has_profile() { profile_look(&r.profile).map(|p| (p, r.profile_amount / 100.0)) } else { None };
 
-    let (w, h) = (img.width() as usize, img.height() as usize);
-    let src = img.as_raw();
     let mut out = vec![0u8; src.len()];
     par_bands(&mut out, w * 3, |y0, band| {
         let from = y0 * w * 3;
-        for (sp, dp) in src[from..from + band.len()].chunks_exact(3).zip(band.chunks_exact_mut(3)) {
+        for (k, (sp, dp)) in src[from..from + band.len()].chunks_exact(3).zip(band.chunks_exact_mut(3)).enumerate() {
             let mut l = [lin[sp[0] as usize] * gr * ev, lin[sp[1] as usize] * gg * ev, lin[sp[2] as usize] * gb * ev];
             if let Some(m) = &calib {
                 // how the camera's primaries are rendered: a matrix on the linear light, and the tint in the shadows
@@ -925,10 +955,17 @@ pub fn apply_tone(img: &RgbImage, recipe: &Recipe) -> RgbImage {
                 let shade = (1.0 - (0.2126 * n[0] + 0.7152 * n[1] + 0.0722 * n[2]).clamp(0.0, 1.0)).powi(3) * shadow_tint * 0.06;
                 l = [n[0] + shade * 0.5, n[1] - shade, n[2] + shade * 0.5];
             }
+            let d = match &base {
+                Some(b) => {
+                    let own = enc(0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2]);
+                    highlight_shadow_shift(b[from / 3 + k].clamp(own - LOCAL_REACH, own + LOCAL_REACH).clamp(0.0, 1.0), r.highlights, r.shadows)
+                }
+                None => 0.0,
+            };
             let mut c = [
-                apply_curve(0, lut(enc(l[0]))),
-                apply_curve(1, lut(enc(l[1]))),
-                apply_curve(2, lut(enc(l[2]))),
+                apply_curve(0, (lut(enc(l[0])) + d).clamp(0.0, 1.0)),
+                apply_curve(1, (lut(enc(l[1])) + d).clamp(0.0, 1.0)),
+                apply_curve(2, (lut(enc(l[2])) + d).clamp(0.0, 1.0)),
             ];
             if let Some((p, amount)) = &profile {
                 c = apply_profile(c, p, *amount);
@@ -1315,8 +1352,9 @@ pub fn auto_settings(img: &RgbImage) -> AutoSettings {
         // Lifting shadows and pulling highlights alone leaves a flat, hazy picture, so contrast and vibrance are added, and the
         // blacks and whites follow where the picture actually starts and ends so it uses its whole range
         contrast: 12.0,
-        highlights: (-25.0 - blown * 100.0).clamp(-35.0, -25.0).round(),
-        shadows: 10.0,
+        // (the same effect as before the sliders were eased: -25 to -35 then, so -47 to -59 now, close to Lightroom's own -63)
+        highlights: (-47.0 - blown * 170.0).clamp(-59.0, -47.0).round(),
+        shadows: 17.0,
         whites: ((0.97 - top) * 300.0).clamp(0.0, 40.0).round(),
         blacks: (-5.0 - (p005 - 0.015) * 400.0).clamp(-50.0, -5.0).round(),
         vibrance: 20.0,
@@ -1652,6 +1690,35 @@ mod tests {
         let bright = apply_tone(&flat(1, 1, [200, 200, 200]), &r).get_pixel(0, 0)[0] as i32;
         assert!((30 - dark).abs() <= 3, "dark barely moves: {dark}");
         assert!(200 - bright >= 10, "bright is pulled down: {bright}");
+    }
+
+    #[test]
+    fn highlights_ease_in_and_the_full_pull_is_about_a_stop() {
+        let at = |h: f32| tone_curve(0.83, &Recipe { highlights: h, ..Default::default() });
+        let (half, full) = (0.83 - at(-50.0), 0.83 - at(-100.0));
+        assert!(half > 0.0 && half < full * 0.45, "half the slider does under half the work: {half} of {full}");
+        assert!(full > 0.18 && full < 0.26, "a full pull moves the brightest tones by about 0.23, not the old 0.30: {full}");
+        // a quarter of the slider barely shows (Lightroom's small moves are subtle)
+        assert!(0.83 - at(-25.0) < 0.04, "{}", 0.83 - at(-25.0));
+        // pushing up is eased the same way, and the dark end stays out of it
+        let up = |h: f32| tone_curve(0.6, &Recipe { highlights: h, ..Default::default() }) - 0.6;
+        assert!(up(50.0) < up(100.0) * 0.45, "{} {}", up(50.0), up(100.0));
+        assert!((tone_curve(0.1, &Recipe { highlights: -100.0, ..Default::default() }) - 0.1).abs() < 0.01);
+    }
+
+    #[test]
+    fn highlights_keep_the_texture_of_a_bright_area_and_do_not_halo_a_dark_edge() {
+        // a bright patch with fine texture (200 and 220 in a checker) next to a dark one (40)
+        let (w, h) = (96u32, 96u32);
+        let img = RgbImage::from_fn(w, h, |x, y| if x >= 48 { image::Rgb([40, 40, 40]) } else if (x + y) % 2 == 0 { image::Rgb([200, 200, 200]) } else { image::Rgb([220, 220, 220]) });
+        let r = Recipe { highlights: -100.0, ..Default::default() };
+        let out = apply_tone(&img, &r);
+        let (a, b) = (out.get_pixel(20, 20)[0] as i32, out.get_pixel(21, 20)[0] as i32);
+        assert!(a < 200 && b < 220, "the bright area is pulled down: {a} {b}");
+        // the 20-level texture is kept (a global curve squeezes it to well under 15)
+        assert!((b - a).abs() >= 17, "texture kept: {a} vs {b}");
+        // the dark side of the edge is left alone, even right at the edge
+        assert!((out.get_pixel(49, 20)[0] as i32 - 40).abs() <= 2, "no halo: {}", out.get_pixel(49, 20)[0]);
     }
 
     #[test]
@@ -2470,8 +2537,8 @@ mod tests {
         assert!(even.exposure.abs() < 0.25, "{even:?}");
         // the same contrast, shadows, highlights and vibrance on every picture; only the ends follow it
         for a in [&dark, &bright, &even] {
-            assert_eq!((a.contrast, a.shadows, a.vibrance), (12.0, 10.0, 20.0), "{a:?}");
-            assert!((-35.0..=-25.0).contains(&a.highlights) && (0.0..=40.0).contains(&a.whites) && (-50.0..=-5.0).contains(&a.blacks), "{a:?}");
+            assert_eq!((a.contrast, a.shadows, a.vibrance), (12.0, 17.0, 20.0), "{a:?}");
+            assert!((-59.0..=-47.0).contains(&a.highlights) && (0.0..=40.0).contains(&a.whites) && (-50.0..=-5.0).contains(&a.blacks), "{a:?}");
         }
     }
 
@@ -2517,6 +2584,7 @@ mod tests {
                     id: "g".into(),
                     name: "Sky".into(),
                     visible: true,
+                    amount: 100.0,
                     invert: false,
                     parts: Vec::new(),
                     shape: Shape::Linear { x1: 0.5, y1: 0.0, x2: 0.5, y2: 0.6, feather: 0.8 },
@@ -2526,6 +2594,7 @@ mod tests {
                     id: "b".into(),
                     name: "Face".into(),
                     visible: true,
+                    amount: 100.0,
                     invert: false,
                     parts: Vec::new(),
                     shape: Shape::Brush { strokes: vec![Stroke { size: 0.15, feather: 0.6, flow: 0.9, points: vec![[0.3, 0.6], [0.55, 0.7]], ..Default::default() }] },
@@ -2846,7 +2915,7 @@ mod timing {
         eprintln!("auto settings: {:?}", t.elapsed() / n);
         {
             use crate::masks::{LocalAdjust, Shape, Stroke};
-            let m = |id: &str, shape: Shape, adjust: LocalAdjust| Mask { id: id.into(), name: id.into(), visible: true, invert: false, parts: Vec::new(), shape, adjust };
+            let m = |id: &str, shape: Shape, adjust: LocalAdjust| Mask { id: id.into(), name: id.into(), visible: true, amount: 100.0, invert: false, parts: Vec::new(), shape, adjust };
             let exp = LocalAdjust { exposure: 0.5, saturation: 20.0, ..Default::default() };
             let two = Recipe { masks: vec![
                 m("a", Shape::Linear { x1: 0.5, y1: 0.0, x2: 0.5, y2: 0.6, feather: 0.6 }, exp.clone()),
@@ -2871,7 +2940,7 @@ mod timing {
             let sweep = |size: f32, n_points: usize| Stroke { size, feather: 0.5, flow: 0.8, points: (0..n_points).map(|i| { let t = i as f32 / n_points as f32; [0.05 + t * 0.9, 0.5 + (t * 12.0).sin() * 0.25] }).collect(), ..Default::default() };
             let small = image::imageops::resize(&img, 1100, 733, image::imageops::FilterType::Triangle);
             for (size, pts) in [(0.08f32, 400usize), (0.2, 400), (0.4, 400), (0.2, 1500)] {
-                let r = Recipe { masks: vec![Mask { id: "b".into(), name: "b".into(), visible: true, invert: false, parts: Vec::new(), shape: Shape::Brush { strokes: vec![sweep(size, pts), sweep(size, pts)] }, adjust: LocalAdjust { exposure: 0.5, ..Default::default() } }], ..Default::default() };
+                let r = Recipe { masks: vec![Mask { id: "b".into(), name: "b".into(), visible: true, amount: 100.0, invert: false, parts: Vec::new(), shape: Shape::Brush { strokes: vec![sweep(size, pts), sweep(size, pts)] }, adjust: LocalAdjust { exposure: 0.5, ..Default::default() } }], ..Default::default() };
                 let t = std::time::Instant::now();
                 let _ = render(&img, &r);
                 let full = t.elapsed();
@@ -2902,7 +2971,7 @@ mod timing {
             use crate::masks::{LocalAdjust, Op, Part, Shape};
             let small = image::imageops::resize(&img, 1100, 733, image::imageops::FilterType::Triangle);
             let exp = LocalAdjust { exposure: 0.6, ..Default::default() };
-            let mk = |shape: Shape, parts: Vec<Part>| Recipe { masks: vec![Mask { id: "m".into(), name: "m".into(), visible: true, invert: false, parts, shape, adjust: exp.clone() }], ..Default::default() };
+            let mk = |shape: Shape, parts: Vec<Part>| Recipe { masks: vec![Mask { id: "m".into(), name: "m".into(), visible: true, amount: 100.0, invert: false, parts, shape, adjust: exp.clone() }], ..Default::default() };
             let radial = || Shape::Radial { cx: 0.5, cy: 0.5, rx: 0.3, ry: 0.2, angle: 0.0, feather: 0.5 };
             for (name, r) in [
                 ("luminance range alone", mk(Shape::Luminance { lo: 0.5, hi: 1.0, smooth: 0.3 }, vec![])),
