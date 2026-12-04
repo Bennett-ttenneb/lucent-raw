@@ -10,7 +10,11 @@ Thank you for trying Lucent Raw. This is an early version (0.1). It is a RAW pho
 - **It is free.** There is no trial and no licence key.
 - **Back up the catalog before updating**: Catalogs window > Automatic backups. The program does this by itself once a day and before any catalog upgrade.
 
-## New in this build (Beta 2)
+## New in this build (Beta 3)
+
+- **Highlights now only moves the bright tones.** In Beta 2 it also nudged mid-bright tones such as skin, so it felt like it was changing the whole picture. Now nothing below about 60% brightness moves at all, and the effect builds up through the bright tones (a window, a sky, a white shirt) and stays level to white. Please try it on a portrait with a bright window behind and tell me if the face stays put.
+
+## Before that (Beta 2)
 
 - **Highlights and Shadows feel more like Lightroom.** They were too sensitive: a small move did a lot. Now the first half of each slider does much less, and a full Highlights pull darkens the brightest tones by about a stop instead of nearly two. They also work from the brightness of the surrounding area, so a bright window or sky comes down as a whole and keeps its texture, with no glow around edges. The built-in presets and Auto tone were adjusted so they look the same as before; their slider numbers are higher because of that (Open shadows now shows Shadows 68, for example). Please try Highlights on a bright sky or window and tell me if it feels right, or still too strong or too weak.
 - **Masks have an Amount slider** (0 to 100), like Lightroom's: how strongly the mask's adjustments apply. 100 is the full effect, and photos edited before Beta 2 keep 100.

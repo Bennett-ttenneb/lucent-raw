@@ -595,11 +595,12 @@ fn eased(v: f32, power: f32) -> f32 {
 /// How far Highlights and Shadows move a tone `x` (encoded, 0..1). Highlights and Shadows ease in (the first half of the slider does well under
 /// half the work, as in Lightroom, where small moves are subtle), and Highlights tops out lower, so -100 darkens the brightest tones by about
 /// a stop, not nearly two. Shadows is a narrow bump near the dark end, so lifting shadows does not lift the midtones. Highlights is a ramp that
-/// starts above the midtones and then stays level to white, so pulling highlights down does not darken the midtones (which would read as lower
-/// exposure) and a bright sky or window comes down evenly, right up to pure white, with no rim where the picture meets something darker.
+/// starts only above the midtones (nothing below 0.62, about the brightness of a lit cheek) and then stays level to white, so pulling highlights
+/// down leaves the midtones and skin alone, and a bright sky or window comes down evenly, right up to pure white, with no rim where the picture
+/// meets something darker.
 fn highlight_shadow_shift(x: f32, highlights: f32, shadows: f32) -> f32 {
-    let ramp = ((x - 0.45) / 0.5).clamp(0.0, 1.0);
-    eased(shadows / 100.0, 1.3) * 0.30 * 14.9 * x * (1.0 - x).powi(5) + eased(highlights / 100.0, 1.5) * 0.24 * ramp * ramp * (3.0 - 2.0 * ramp)
+    let ramp = ((x - 0.62) / 0.30).clamp(0.0, 1.0);
+    eased(shadows / 100.0, 1.3) * 0.30 * 14.9 * x * (1.0 - x).powi(5) + eased(highlights / 100.0, 1.5) * 0.25 * ramp * ramp * (3.0 - 2.0 * ramp)
 }
 
 /// The tone curve on encoded values (0..1). Pure, so it can be tested on its own.
@@ -1701,9 +1702,23 @@ mod tests {
         // a quarter of the slider barely shows (Lightroom's small moves are subtle)
         assert!(0.83 - at(-25.0) < 0.04, "{}", 0.83 - at(-25.0));
         // pushing up is eased the same way, and the dark end stays out of it
-        let up = |h: f32| tone_curve(0.6, &Recipe { highlights: h, ..Default::default() }) - 0.6;
+        let up = |h: f32| tone_curve(0.78, &Recipe { highlights: h, ..Default::default() }) - 0.78;
         assert!(up(50.0) < up(100.0) * 0.45, "{} {}", up(50.0), up(100.0));
         assert!((tone_curve(0.1, &Recipe { highlights: -100.0, ..Default::default() }) - 0.1).abs() < 0.01);
+    }
+
+    #[test]
+    fn highlights_leave_the_midtones_and_skin_alone_and_only_move_the_bright_tones() {
+        let shift = |x: f32, h: f32| (tone_curve(x, &Recipe { highlights: h, ..Default::default() }) - x).abs();
+        for x in [0.0, 0.2, 0.4, 0.5, 0.6, 0.62] {
+            assert_eq!(shift(x, -100.0), 0.0, "nothing moves at {x}");
+            assert_eq!(shift(x, 100.0), 0.0, "nothing moves at {x} when pushed up");
+        }
+        // a bright skin tone (0.7) barely moves, and the bright tones (0.85 and up) take nearly all of it
+        assert!(shift(0.7, -100.0) < 0.05, "{}", shift(0.7, -100.0));
+        assert!(shift(0.85, -100.0) > 0.18 && shift(0.95, -100.0) > 0.23, "{} {}", shift(0.85, -100.0), shift(0.95, -100.0));
+        // the whole picture's average does not move much: a mid-grey photo is the same photo
+        assert!((tone_curve(0.5, &Recipe { highlights: -100.0, ..Default::default() }) - 0.5).abs() < 1e-6);
     }
 
     #[test]
