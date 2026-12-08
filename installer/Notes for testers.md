@@ -10,7 +10,11 @@ Thank you for trying Lucent Raw. This is an early version (0.1). It is a RAW pho
 - **It is free.** There is no trial and no licence key.
 - **Back up the catalog before updating**: Catalogs window > Automatic backups. The program does this by itself once a day and before any catalog upgrade.
 
-## New in this build (Beta 3)
+## New in this build (Beta 4)
+
+- **Highlights and Shadows now copy Lightroom Classic.** I measured what Lightroom Classic does with a test chart and two photographs (put through it at several slider values), and the sliders here now follow those measurements. On the photographs the result is within about 3 to 7 brightness levels (out of 255) of Lightroom's, with almost no tendency to be brighter or darker. Things that are different from Beta 3 and earlier, because that is what Lightroom does: Highlights also moves the midtones a little (a mid-grey by about 14 levels at -100, in proportion), Highlights -50 is half of -100, and the Shadows slider is much weaker for the same number (Shadows +50 gives about 40% of +100). The presets and Auto tone were adjusted so they look the same as before, so some slider numbers are higher (Open shadows now shows Shadows 100, for example). Lightroom also boosts fine texture in the areas it adjusts and treats large areas more strongly than small ones; this is not copied yet. Please compare a photo against Lightroom if you have it and tell me where it differs.
+
+## Before that (Beta 3)
 
 - **Highlights now only moves the bright tones.** In Beta 2 it also nudged mid-bright tones such as skin, so it felt like it was changing the whole picture. Now nothing below about 60% brightness moves at all, and the effect builds up through the bright tones (a window, a sky, a white shirt) and stays level to white. Please try it on a portrait with a bright window behind and tell me if the face stays put.
 

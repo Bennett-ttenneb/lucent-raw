@@ -104,7 +104,7 @@ describe('presets and snapshots in the store', () => {
     await useDevelop.getState().setAndCommit({ tint: 12 }, { label: 'Tint', deltaText: null, valueText: null })
     const cool = BUILTIN_PRESETS.find((p) => p.name === 'Open shadows')!
     await useDevelop.getState().applyPreset(cool)
-    expect(useDevelop.getState().recipe).toMatchObject({ tint: 12, shadows: 68 })
+    expect(useDevelop.getState().recipe).toMatchObject({ tint: 12, shadows: 100 })
   })
 
   it('hovering a preset previews it without saving, and leaving clears it', async () => {

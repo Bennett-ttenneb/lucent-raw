@@ -556,7 +556,7 @@ test.describe('F05 develop: presets, snapshots and copy settings', () => {
     await openDevelop(page)
     await setSlider(page, 'Saturation', '30')
     await presets(page).getByRole('button', { name: 'Open shadows' }).click()
-    await expect(slider(page, 'Shadows')).toHaveValue('68')
+    await expect(slider(page, 'Shadows')).toHaveValue('100')
     await expect(slider(page, 'Saturation')).toHaveValue('30')
   })
 

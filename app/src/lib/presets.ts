@@ -130,27 +130,27 @@ const make = (name: string, groups: GroupId[], patch: Omit<Partial<Recipe>, 'det
 
 /** Presets that ship with the app. Negative ids tell them apart from the user's; they cannot be deleted. */
 export const BUILTIN_PRESETS: PresetRow[] = [
-  make('Punchy', ['tone', 'presence', 'sharpening'], { contrast: 25, highlights: -34, shadows: 23, vibrance: 30, saturation: 10, detail: { sharpAmount: 40 } }, -1),
+  make('Punchy', ['tone', 'presence', 'sharpening'], { contrast: 25, highlights: -25, shadows: 34, vibrance: 30, saturation: 10, detail: { sharpAmount: 40 } }, -1),
   make('Faded film', ['tone', 'presence', 'curve'], { contrast: -10, saturation: -15, curve: [[0, 28], [255, 235]] }, -2),
   make('Black and white', ['tone', 'presence'], { contrast: 20, saturation: -100 }, -3),
-  make('Warm glow', ['whiteBalance', 'tone'], { temperature: 25, tint: 5, exposure: 0.15, highlights: -26 }, -4),
+  make('Warm glow', ['whiteBalance', 'tone'], { temperature: 25, tint: 5, exposure: 0.15, highlights: -17 }, -4),
   make('Cool shade', ['whiteBalance'], { temperature: -25, tint: -5 }, -5),
-  make('Soft portrait', ['tone', 'presence', 'noise'], { contrast: -15, highlights: -41, shadows: 29, vibrance: -10, detail: { nrLuma: 25 } }, -6),
-  make('Open shadows', ['tone'], { shadows: 68, blacks: 10, highlights: -47 }, -7),
+  make('Soft portrait', ['tone', 'presence', 'noise'], { contrast: -15, highlights: -33, shadows: 43, vibrance: -10, detail: { nrLuma: 25 } }, -6),
+  make('Open shadows', ['tone'], { shadows: 100, blacks: 10, highlights: -41 }, -7),
   make('Old print', ['tone', 'presence', 'effects'], { contrast: -5, saturation: -25, effects: { vignetteAmount: -35, grainAmount: 35, grainSize: 30 } }, -8),
   // black and white
-  make('High contrast', ['tone', 'presence', 'sharpening'], { contrast: 45, saturation: -100, whites: 10, blacks: -15, shadows: -17, detail: { sharpAmount: 35 } }, -9, 'Black and white'),
-  make('Soft and airy', ['tone', 'presence'], { contrast: -10, saturation: -100, highlights: -34, shadows: 34, exposure: 0.2 }, -10, 'Black and white'),
+  make('High contrast', ['tone', 'presence', 'sharpening'], { contrast: 45, saturation: -100, whites: 10, blacks: -15, shadows: -25, detail: { sharpAmount: 35 } }, -9, 'Black and white'),
+  make('Soft and airy', ['tone', 'presence'], { contrast: -10, saturation: -100, highlights: -25, shadows: 51, exposure: 0.2 }, -10, 'Black and white'),
   make('Film grain', ['tone', 'presence', 'effects'], { contrast: 25, saturation: -100, effects: { grainAmount: 40, grainSize: 35, vignetteAmount: -20 } }, -11, 'Black and white'),
   // people
-  make('Warm portrait', ['whiteBalance', 'tone', 'presence'], { temperature: 12, tint: 4, exposure: 0.1, contrast: -5, highlights: -34, shadows: 23, vibrance: 10 }, -12, 'People'),
-  make('Bright and airy', ['tone', 'presence'], { exposure: 0.5, contrast: -15, highlights: -53, shadows: 49, whites: 15, vibrance: 5, saturation: -8 }, -13, 'People'),
+  make('Warm portrait', ['whiteBalance', 'tone', 'presence'], { temperature: 12, tint: 4, exposure: 0.1, contrast: -5, highlights: -25, shadows: 34, vibrance: 10 }, -12, 'People'),
+  make('Bright and airy', ['tone', 'presence'], { exposure: 0.5, contrast: -15, highlights: -50, shadows: 73, whites: 15, vibrance: 5, saturation: -8 }, -13, 'People'),
   // landscapes
-  make('Golden hour', ['whiteBalance', 'tone', 'presence'], { temperature: 35, exposure: 0.1, highlights: -41, shadows: 29, vibrance: 20, saturation: 5 }, -14, 'Landscape'),
-  make('Cool landscape', ['whiteBalance', 'tone', 'presence'], { temperature: -12, contrast: 18, highlights: -47, shadows: 29, vibrance: 30 }, -15, 'Landscape'),
+  make('Golden hour', ['whiteBalance', 'tone', 'presence'], { temperature: 35, exposure: 0.1, highlights: -33, shadows: 43, vibrance: 20, saturation: 5 }, -14, 'Landscape'),
+  make('Cool landscape', ['whiteBalance', 'tone', 'presence'], { temperature: -12, contrast: 18, highlights: -41, shadows: 43, vibrance: 30 }, -15, 'Landscape'),
   make('Crisp detail', ['sharpening', 'noise'], { detail: { sharpAmount: 60, sharpRadius: 1.2, sharpMasking: 30, nrLuma: 10 } }, -16, 'Landscape'),
   // mood
-  make('Moody', ['tone', 'presence', 'effects'], { exposure: -0.25, contrast: 30, highlights: -47, shadows: -17, saturation: -15, effects: { vignetteAmount: -30 } }, -17, 'Mood'),
+  make('Moody', ['tone', 'presence', 'effects'], { exposure: -0.25, contrast: 30, highlights: -41, shadows: -25, saturation: -15, effects: { vignetteAmount: -30 } }, -17, 'Mood'),
   make('Cinematic', ['whiteBalance', 'tone', 'mixer'], { temperature: 5, contrast: 15, hsl: { hue: [0, 0, 0, 0, 0, 0, 0, 0], sat: [0, 25, 0, -20, 25, 15, 0, 0], lum: [0, 0, 0, 0, 0, 0, 0, 0] } }, -18, 'Mood'),
 ]
 

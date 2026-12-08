@@ -587,27 +587,34 @@ fn linear_to_srgb(v: f32) -> f32 {
     }
 }
 
-/// A slider position (-1 to 1) with its sign kept and its size raised to `power`: gentler near the middle, the same at the ends.
-fn eased(v: f32, power: f32) -> f32 {
-    v.signum() * v.abs().powf(power)
+/// Lightroom Classic's Highlights and Shadows, copied from what it does: the nine tones 0, 1/8 ... 1 of a test chart and two photographs were
+/// put through it at several slider values and the shifts measured (brightness levels out of 255, see research/lightroom-tone.md).
+/// Highlights -100 moves the tones by these amounts, +100 by 0.88 of them the other way, and the slider is linear (-50 is half of -100).
+const HIGHLIGHT_SHIFT: [f32; 9] = [0.0, -2.27, -4.70, -7.75, -13.93, -29.43, -44.59, -45.0, -25.70];
+/// Shadows +100 lifts the tones by these amounts. The slider is eased (+50 gives 41% of +100, that is power 1.3), and -100 is 0.72 of the lift the other way.
+const SHADOW_SHIFT: [f32; 9] = [0.0, 50.79, 37.03, 33.32, 19.14, 12.02, 7.28, 3.31, 0.0];
+
+fn table_at9(t: &[f32; 9], x: f32) -> f32 {
+    let p = x.clamp(0.0, 1.0) * 8.0;
+    let i = (p as usize).min(7);
+    let f = p - i as f32;
+    t[i] * (1.0 - f) + t[i + 1] * f
 }
 
-/// How far Highlights and Shadows move a tone `x` (encoded, 0..1). Highlights and Shadows ease in (the first half of the slider does well under
-/// half the work, as in Lightroom, where small moves are subtle), and Highlights tops out lower, so -100 darkens the brightest tones by about
-/// a stop, not nearly two. Shadows is a narrow bump near the dark end, so lifting shadows does not lift the midtones. Highlights is a ramp that
-/// starts only above the midtones (nothing below 0.62, about the brightness of a lit cheek) and then stays level to white, so pulling highlights
-/// down leaves the midtones and skin alone, and a bright sky or window comes down evenly, right up to pure white, with no rim where the picture
-/// meets something darker.
+/// How far Highlights and Shadows move a tone `x` (encoded, 0..1).
 fn highlight_shadow_shift(x: f32, highlights: f32, shadows: f32) -> f32 {
-    let ramp = ((x - 0.62) / 0.30).clamp(0.0, 1.0);
-    eased(shadows / 100.0, 1.3) * 0.30 * 14.9 * x * (1.0 - x).powi(5) + eased(highlights / 100.0, 1.5) * 0.25 * ramp * ramp * (3.0 - 2.0 * ramp)
+    let h = highlights / 100.0;
+    let hi = table_at9(&HIGHLIGHT_SHIFT, x) * if h < 0.0 { -h } else { -h * 0.88 };
+    let s = shadows / 100.0;
+    let sh = table_at9(&SHADOW_SHIFT, x) * s.abs().powf(1.3) * if s < 0.0 { -0.72 } else { 1.0 };
+    (hi + sh) / 255.0
 }
 
 /// The tone curve on encoded values (0..1). Pure, so it can be tested on its own.
 pub fn tone_curve(x: f32, r: &Recipe) -> f32 {
     let x = x.clamp(0.0, 1.0);
     let mut y = x;
-    // blacks and whites move the two ends; shadows peak near a sixth and highlights near five sixths of the range (14.9 scales each bump to 1).
+    // blacks and whites move the two ends; highlights and shadows follow the shifts measured from Lightroom (highlight_shadow_shift).
     y += (r.blacks / 100.0) * 0.18 * (1.0 - x).powi(4);
     y += (r.whites / 100.0) * 0.18 * x.powi(4);
     y += highlight_shadow_shift(x, r.highlights, r.shadows);
@@ -872,28 +879,9 @@ pub fn apply_tone(img: &RgbImage, recipe: &Recipe) -> RgbImage {
         let f = p - i as f32;
         enc_lut[i] * (1.0 - f) + enc_lut[i + 1] * f
     };
-    // Highlights and Shadows are local, as in Lightroom: the shift each pixel gets is the one for the brightness of its surroundings (a blurred
-    // copy), so a bright sky is pulled down as a whole and its texture is kept instead of being squeezed by a curve. A pixel can only be
-    // treated as a little brighter or darker than itself (LOCAL_REACH), which stops a halo of the wrong shift around a hard edge.
-    const LOCAL_REACH: f32 = 0.12;
-    let local = r.highlights.abs() > 1e-4 || r.shadows.abs() > 1e-4;
-    let (w, h) = (img.width() as usize, img.height() as usize);
-    let src = img.as_raw();
-    let base: Option<Vec<f32>> = local.then(|| {
-        let mut plane = vec![0f32; w * h];
-        par_bands(&mut plane, w, |y0, band| {
-            for (k, o) in band.iter_mut().enumerate() {
-                let i = (y0 * w + k) * 3;
-                let (l0, l1, l2) = (lin[src[i] as usize] * ((r.temperature / 100.0 * 0.35).exp()), lin[src[i + 1] as usize] * (-r.tint / 100.0 * 0.25).exp(), lin[src[i + 2] as usize] * (-r.temperature / 100.0 * 0.35).exp());
-                *o = enc((0.2126 * l0 + 0.7152 * l1 + 0.0722 * l2) * 2f32.powf(r.exposure));
-            }
-        });
-        blur_plane(&plane, w, h, (w.max(h) as f32 * 0.012).max(2.0))
-    });
-    // tone curve as a table over encoded values (without Highlights and Shadows when those are done locally)
+    // tone curve as a table over encoded values
     const N: usize = 1024;
-    let global = if local { Recipe { highlights: 0.0, shadows: 0.0, ..r.clone() } } else { r.clone() };
-    let curve: Vec<f32> = (0..=N).map(|i| tone_curve(i as f32 / N as f32, &global)).collect();
+    let curve: Vec<f32> = (0..=N).map(|i| tone_curve(i as f32 / N as f32, &r)).collect();
     let lut = |v: f32| {
         let p = v.clamp(0.0, 1.0) * N as f32;
         let i = (p as usize).min(N - 1);
@@ -945,10 +933,12 @@ pub fn apply_tone(img: &RgbImage, recipe: &Recipe) -> RgbImage {
     let vib = r.vibrance / 100.0;
     let profile = if r.has_profile() { profile_look(&r.profile).map(|p| (p, r.profile_amount / 100.0)) } else { None };
 
+    let (w, h) = (img.width() as usize, img.height() as usize);
+    let src = img.as_raw();
     let mut out = vec![0u8; src.len()];
     par_bands(&mut out, w * 3, |y0, band| {
         let from = y0 * w * 3;
-        for (k, (sp, dp)) in src[from..from + band.len()].chunks_exact(3).zip(band.chunks_exact_mut(3)).enumerate() {
+        for (sp, dp) in src[from..from + band.len()].chunks_exact(3).zip(band.chunks_exact_mut(3)) {
             let mut l = [lin[sp[0] as usize] * gr * ev, lin[sp[1] as usize] * gg * ev, lin[sp[2] as usize] * gb * ev];
             if let Some(m) = &calib {
                 // how the camera's primaries are rendered: a matrix on the linear light, and the tint in the shadows
@@ -956,17 +946,10 @@ pub fn apply_tone(img: &RgbImage, recipe: &Recipe) -> RgbImage {
                 let shade = (1.0 - (0.2126 * n[0] + 0.7152 * n[1] + 0.0722 * n[2]).clamp(0.0, 1.0)).powi(3) * shadow_tint * 0.06;
                 l = [n[0] + shade * 0.5, n[1] - shade, n[2] + shade * 0.5];
             }
-            let d = match &base {
-                Some(b) => {
-                    let own = enc(0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2]);
-                    highlight_shadow_shift(b[from / 3 + k].clamp(own - LOCAL_REACH, own + LOCAL_REACH).clamp(0.0, 1.0), r.highlights, r.shadows)
-                }
-                None => 0.0,
-            };
             let mut c = [
-                apply_curve(0, (lut(enc(l[0])) + d).clamp(0.0, 1.0)),
-                apply_curve(1, (lut(enc(l[1])) + d).clamp(0.0, 1.0)),
-                apply_curve(2, (lut(enc(l[2])) + d).clamp(0.0, 1.0)),
+                apply_curve(0, lut(enc(l[0]))),
+                apply_curve(1, lut(enc(l[1]))),
+                apply_curve(2, lut(enc(l[2]))),
             ];
             if let Some((p, amount)) = &profile {
                 c = apply_profile(c, p, *amount);
@@ -1353,9 +1336,10 @@ pub fn auto_settings(img: &RgbImage) -> AutoSettings {
         // Lifting shadows and pulling highlights alone leaves a flat, hazy picture, so contrast and vibrance are added, and the
         // blacks and whites follow where the picture actually starts and ends so it uses its whole range
         contrast: 12.0,
-        // (the same effect as before the sliders were eased: -25 to -35 then, so -47 to -59 now, close to Lightroom's own -63)
+        // (the same effect as with the curves before they were copied from Lightroom: -25 to -35 then, -47 to -59 now, near Lightroom's own -63;
+        // and +10 then, +24 now, because the Shadows slider is much weaker per number in Lightroom)
         highlights: (-47.0 - blown * 170.0).clamp(-59.0, -47.0).round(),
-        shadows: 17.0,
+        shadows: 24.0,
         whites: ((0.97 - top) * 300.0).clamp(0.0, 40.0).round(),
         blacks: (-5.0 - (p005 - 0.015) * 400.0).clamp(-50.0, -5.0).round(),
         vibrance: 20.0,
@@ -1694,46 +1678,21 @@ mod tests {
     }
 
     #[test]
-    fn highlights_ease_in_and_the_full_pull_is_about_a_stop() {
-        let at = |h: f32| tone_curve(0.83, &Recipe { highlights: h, ..Default::default() });
-        let (half, full) = (0.83 - at(-50.0), 0.83 - at(-100.0));
-        assert!(half > 0.0 && half < full * 0.45, "half the slider does under half the work: {half} of {full}");
-        assert!(full > 0.18 && full < 0.26, "a full pull moves the brightest tones by about 0.23, not the old 0.30: {full}");
-        // a quarter of the slider barely shows (Lightroom's small moves are subtle)
-        assert!(0.83 - at(-25.0) < 0.04, "{}", 0.83 - at(-25.0));
-        // pushing up is eased the same way, and the dark end stays out of it
-        let up = |h: f32| tone_curve(0.78, &Recipe { highlights: h, ..Default::default() }) - 0.78;
-        assert!(up(50.0) < up(100.0) * 0.45, "{} {}", up(50.0), up(100.0));
-        assert!((tone_curve(0.1, &Recipe { highlights: -100.0, ..Default::default() }) - 0.1).abs() < 0.01);
-    }
-
-    #[test]
-    fn highlights_leave_the_midtones_and_skin_alone_and_only_move_the_bright_tones() {
-        let shift = |x: f32, h: f32| (tone_curve(x, &Recipe { highlights: h, ..Default::default() }) - x).abs();
-        for x in [0.0, 0.2, 0.4, 0.5, 0.6, 0.62] {
-            assert_eq!(shift(x, -100.0), 0.0, "nothing moves at {x}");
-            assert_eq!(shift(x, 100.0), 0.0, "nothing moves at {x} when pushed up");
-        }
-        // a bright skin tone (0.7) barely moves, and the bright tones (0.85 and up) take nearly all of it
-        assert!(shift(0.7, -100.0) < 0.05, "{}", shift(0.7, -100.0));
-        assert!(shift(0.85, -100.0) > 0.18 && shift(0.95, -100.0) > 0.23, "{} {}", shift(0.85, -100.0), shift(0.95, -100.0));
-        // the whole picture's average does not move much: a mid-grey photo is the same photo
-        assert!((tone_curve(0.5, &Recipe { highlights: -100.0, ..Default::default() }) - 0.5).abs() < 1e-6);
-    }
-
-    #[test]
-    fn highlights_keep_the_texture_of_a_bright_area_and_do_not_halo_a_dark_edge() {
-        // a bright patch with fine texture (200 and 220 in a checker) next to a dark one (40)
-        let (w, h) = (96u32, 96u32);
-        let img = RgbImage::from_fn(w, h, |x, y| if x >= 48 { image::Rgb([40, 40, 40]) } else if (x + y) % 2 == 0 { image::Rgb([200, 200, 200]) } else { image::Rgb([220, 220, 220]) });
-        let r = Recipe { highlights: -100.0, ..Default::default() };
-        let out = apply_tone(&img, &r);
-        let (a, b) = (out.get_pixel(20, 20)[0] as i32, out.get_pixel(21, 20)[0] as i32);
-        assert!(a < 200 && b < 220, "the bright area is pulled down: {a} {b}");
-        // the 20-level texture is kept (a global curve squeezes it to well under 15)
-        assert!((b - a).abs() >= 17, "texture kept: {a} vs {b}");
-        // the dark side of the edge is left alone, even right at the edge
-        assert!((out.get_pixel(49, 20)[0] as i32 - 40).abs() <= 2, "no halo: {}", out.get_pixel(49, 20)[0]);
+    fn highlights_and_shadows_follow_what_lightroom_was_measured_to_do() {
+        let at = |x: f32, h: f32, s: f32| (tone_curve(x, &Recipe { highlights: h, shadows: s, ..Default::default() }) - x) * 255.0;
+        // Highlights -100 (levels out of 255): about -14 at a mid-grey, -30 at 0.625, -45 at 0.75 to 0.875, about -26 at white
+        assert!((at(0.5, -100.0, 0.0) + 13.9).abs() < 1.0 && (at(0.625, -100.0, 0.0) + 29.4).abs() < 1.0 && (at(0.875, -100.0, 0.0) + 45.0).abs() < 1.0, "{}", at(0.5, -100.0, 0.0));
+        assert!((at(1.0, -100.0, 0.0) + 25.7).abs() < 1.0, "white is moved less than the tones below it");
+        // linear: -50 is half of -100, +100 is 0.88 of it the other way
+        assert!((at(0.75, -50.0, 0.0) / at(0.75, -100.0, 0.0) - 0.5).abs() < 0.02);
+        assert!((at(0.75, 100.0, 0.0) / at(0.75, -100.0, 0.0) + 0.88).abs() < 0.02);
+        // Shadows +100 lifts the darks by about 50 and 37 levels, +50 by 41% of that, -100 by 0.72 of it the other way, and black stays black
+        assert!((at(0.125, 0.0, 100.0) - 50.8).abs() < 1.0 && (at(0.25, 0.0, 100.0) - 37.0).abs() < 1.0);
+        assert!((at(0.25, 0.0, 50.0) / at(0.25, 0.0, 100.0) - 0.406).abs() < 0.02);
+        assert!((at(0.25, 0.0, -100.0) / at(0.25, 0.0, 100.0) + 0.72).abs() < 0.02);
+        assert_eq!(at(0.0, 100.0, 100.0), 0.0);
+        // Highlights does touch the midtones, as Lightroom's does, but a deep shadow hardly
+        assert!(at(0.5, -100.0, 0.0).abs() > 10.0 && at(0.1, -100.0, 0.0).abs() < 4.0);
     }
 
     #[test]
@@ -2552,7 +2511,7 @@ mod tests {
         assert!(even.exposure.abs() < 0.25, "{even:?}");
         // the same contrast, shadows, highlights and vibrance on every picture; only the ends follow it
         for a in [&dark, &bright, &even] {
-            assert_eq!((a.contrast, a.shadows, a.vibrance), (12.0, 17.0, 20.0), "{a:?}");
+            assert_eq!((a.contrast, a.shadows, a.vibrance), (12.0, 24.0, 20.0), "{a:?}");
             assert!((-59.0..=-47.0).contains(&a.highlights) && (0.0..=40.0).contains(&a.whites) && (-50.0..=-5.0).contains(&a.blacks), "{a:?}");
         }
     }

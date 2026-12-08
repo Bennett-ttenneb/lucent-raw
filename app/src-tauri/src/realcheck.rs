@@ -319,6 +319,24 @@ mod headshot_check {
     use image::RgbImage;
     use std::path::Path;
 
+    /// LUCENT_FILES=<photoA.jpg,photoB.jpg> LUCENT_REAL_OUT=<folder>: the four edits that were made in Lightroom (-2 Highlights -100, -3 Highlights -50,
+    /// -4 Highlights +50, -5 Shadows +50) made here, saved as PNG files named like Lightroom's exports, to be compared with them.
+    #[test]
+    #[ignore]
+    fn the_lightroom_edits_made_here() {
+        let (Ok(files), Ok(out)) = (std::env::var("LUCENT_FILES"), std::env::var("LUCENT_REAL_OUT")) else { return };
+        std::fs::create_dir_all(&out).unwrap();
+        for file in files.split(',') {
+            let path = Path::new(file);
+            let name = path.file_stem().unwrap().to_string_lossy().to_string();
+            let img = image::open(path).unwrap().to_rgb8();
+            for (n, h, s) in [(2, -100.0, 0.0), (3, -50.0, 0.0), (4, 50.0, 0.0), (5, 0.0, 50.0)] {
+                let r = crate::develop::Recipe { highlights: h, shadows: s, ..Default::default() };
+                crate::develop::apply_tone(&img, &r).save(Path::new(&out).join(format!("{name}-{n}.png"))).unwrap();
+            }
+        }
+    }
+
     /// LUCENT_FILES=<a.jpg,b.jpg> LUCENT_REAL_OUT=<folder>: the Highlights and Shadows sliders on real photographs, as one strip:
     /// untouched, Highlights -50, Highlights -100, and Highlights -100 with Shadows +60.
     #[test]
