@@ -9,9 +9,126 @@ use serde::{Deserialize, Serialize};
 
 use crate::develop::par_bands;
 
+/// A lens profile worked out for one photo (from the Lensfun database, see lenscorr.rs): the numbers for the distortion, the
+/// colour fringes and the dark corners, and which of the three are switched on. The sizes of the cameras let the numbers be turned
+/// into this picture's own units, whatever its shape.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct LensProfile {
+    pub name: String,
+    /// Crop factor of the camera that took the photo, and of the one the lens was measured on (and its picture shape, long edge over short).
+    pub crop: f32,
+    pub cal_crop: f32,
+    pub cal_aspect: f32,
+    /// 0 none, 3 the PTLens form (a, b, c), 5 the two-term form (k1, k2).
+    pub dist_model: u8,
+    pub dist: [f32; 3],
+    /// 0 none, 1 plain scale (red, blue), 3 the cubic form (red scale, blue scale, red c, blue c, red b, blue b).
+    pub tca_model: u8,
+    pub tca: [f32; 6],
+    pub has_vig: bool,
+    pub vig: [f32; 3],
+    pub distortion: bool,
+    pub fringes: bool,
+    pub vignetting: bool,
+}
+
+impl Default for LensProfile {
+    fn default() -> Self {
+        LensProfile { name: String::new(), crop: 1.0, cal_crop: 1.0, cal_aspect: 1.5, dist_model: 0, dist: [0.0; 3], tca_model: 0, tca: [0.0; 6], has_vig: false, vig: [0.0; 3], distortion: true, fringes: true, vignetting: true }
+    }
+}
+
+impl LensProfile {
+    fn sane(&self) -> bool {
+        let ok = |v: &[f32]| v.iter().all(|x| x.is_finite() && x.abs() < 50.0);
+        ok(&self.dist) && ok(&self.tca) && ok(&self.vig) && self.crop.is_finite() && self.crop > 0.1 && self.crop < 20.0 && self.cal_crop.is_finite() && self.cal_crop > 0.1 && self.cal_crop < 20.0 && self.cal_aspect.is_finite() && self.cal_aspect >= 1.0 && self.cal_aspect < 4.0
+    }
+    fn use_dist(&self) -> bool {
+        self.distortion && self.dist_model != 0
+    }
+    fn use_tca(&self) -> bool {
+        self.fringes && self.tca_model != 0
+    }
+    fn use_vig(&self) -> bool {
+        self.vignetting && self.has_vig
+    }
+    /// Does the profile change any pixel?
+    pub fn is_active(&self) -> bool {
+        self.use_dist() || self.use_tca() || self.use_vig()
+    }
+}
+
+const SENSOR_DIAGONAL_MM: f32 = 43.266_617;
+
+/// How this picture's units relate to the ones the lens was measured in: (the PTLens/Hugin unit, where 1 is half the short edge of the
+/// calibration sensor; the vignetting unit, where 1 is the corner of that sensor). Ours is 1 = half the long edge.
+fn profile_units(p: &LensProfile, w: f32, h: f32) -> (f32, f32) {
+    let aspect = (w.max(h) / w.min(h).max(1.0)).max(1.0);
+    let half_long_mm = SENSOR_DIAGONAL_MM / p.crop / (1.0 + 1.0 / (aspect * aspect)).sqrt() / 2.0;
+    let hugin_mm = SENSOR_DIAGONAL_MM / p.cal_crop / (p.cal_aspect * p.cal_aspect + 1.0).sqrt() / 2.0;
+    let corner_mm = SENSOR_DIAGONAL_MM / p.cal_crop / 2.0;
+    (half_long_mm / hugin_mm, half_long_mm / corner_mm)
+}
+
+/// What the lens profile adds to a Mapper.
+struct ProfileMap {
+    hugin: f32,
+    corner: f32,
+    dist_model: u8,
+    dist: [f32; 3],
+    tca_model: u8,
+    tca: [f32; 6],
+    vig: Option<[f32; 3]>,
+}
+
+impl ProfileMap {
+    fn new(p: &LensProfile, w: f32, h: f32) -> ProfileMap {
+        let (hugin, corner) = profile_units(p, w, h);
+        let mut dist = p.dist;
+        if p.dist_model == 3 {
+            // the numbers are kept so that the picture keeps its scale at the centre, not at the edge
+            let d = 1.0 - dist[0] - dist[1] - dist[2];
+            let d = if d.abs() < 0.2 { 0.2f32.copysign(if d == 0.0 { 1.0 } else { d }) } else { d };
+            dist = [dist[0] / d.powi(4), dist[1] / d.powi(3), dist[2] / (d * d)];
+        }
+        ProfileMap { hugin, corner, dist_model: if p.use_dist() { p.dist_model } else { 0 }, dist, tca_model: if p.use_tca() { p.tca_model } else { 0 }, tca: p.tca, vig: if p.use_vig() { Some(p.vig) } else { None } }
+    }
+    /// How much further out the source point is than the output point (before the picture's other corrections have been applied).
+    fn stretch(&self, r: f32) -> f32 {
+        let rh = r * self.hugin;
+        match self.dist_model {
+            3 => 1.0 + self.dist[2] * rh + self.dist[1] * rh * rh + self.dist[0] * rh * rh * rh,
+            5 => 1.0 + self.dist[0] * rh * rh + self.dist[1] * rh * rh * rh * rh,
+            _ => 1.0,
+        }
+    }
+    /// The size of the red and blue pictures against the green one at this distance from the centre.
+    fn fringe(&self, r: f32) -> (f32, f32) {
+        let rh = r * self.hugin;
+        match self.tca_model {
+            1 => (self.tca[0], self.tca[1]),
+            3 => (self.tca[4] * rh * rh + self.tca[2] * rh + self.tca[0], self.tca[5] * rh * rh + self.tca[3] * rh + self.tca[1]),
+            _ => (1.0, 1.0),
+        }
+    }
+    /// What the light has to be multiplied by at this distance from the centre (in linear light).
+    fn gain(&self, r: f32) -> f32 {
+        match self.vig {
+            Some(k) => {
+                let r2 = (r * self.corner) * (r * self.corner);
+                1.0 / (1.0 + k[0] * r2 + k[1] * r2 * r2 + k[2] * r2 * r2 * r2).max(0.2)
+            }
+            None => 1.0,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Geometry {
+    /// A profile from the lens database, once the person has chosen to use one.
+    pub profile: Option<LensProfile>,
     /// -100..100. Positive pushes the edges outward (corrects barrel distortion), negative pulls them in (pincushion).
     pub distortion: f32,
     /// -100..100. Colour fringes: shifts the red (or blue) channel outward from the centre, or inward.
@@ -38,7 +155,7 @@ pub struct Geometry {
 
 impl Default for Geometry {
     fn default() -> Self {
-        Geometry { distortion: 0.0, ca_red: 0.0, ca_blue: 0.0, vertical: 0.0, horizontal: 0.0, rotate: 0.0, aspect: 0.0, scale: 100.0, x_offset: 0.0, y_offset: 0.0, constrain: true, quarter_turns: 0, mirror: false }
+        Geometry { distortion: 0.0, ca_red: 0.0, ca_blue: 0.0, vertical: 0.0, horizontal: 0.0, rotate: 0.0, aspect: 0.0, scale: 100.0, x_offset: 0.0, y_offset: 0.0, constrain: true, quarter_turns: 0, mirror: false, profile: None }
     }
 }
 
@@ -59,6 +176,7 @@ impl Geometry {
             constrain: self.constrain,
             quarter_turns: self.quarter_turns % 4,
             mirror: self.mirror,
+            profile: self.profile.clone().filter(|p| p.sane()),
         }
     }
 
@@ -70,7 +188,7 @@ impl Geometry {
     /// Is the lens and transform part (everything but the quarter turns and the mirror) a no-op?
     fn warp_is_identity(&self) -> bool {
         let z = |v: f32| v.abs() < 1e-4;
-        z(self.distortion) && z(self.ca_red) && z(self.ca_blue) && z(self.vertical) && z(self.horizontal) && z(self.rotate) && z(self.aspect) && (self.scale - 100.0).abs() < 1e-4 && z(self.x_offset) && z(self.y_offset)
+        z(self.distortion) && z(self.ca_red) && z(self.ca_blue) && z(self.vertical) && z(self.horizontal) && z(self.rotate) && z(self.aspect) && (self.scale - 100.0).abs() < 1e-4 && z(self.x_offset) && z(self.y_offset) && !self.profile.as_ref().is_some_and(|p| p.is_active())
     }
 }
 
@@ -86,6 +204,7 @@ struct Mapper {
     k: f32,
     ca_red: f32,
     ca_blue: f32,
+    lens: Option<ProfileMap>,
 }
 
 impl Mapper {
@@ -102,6 +221,7 @@ impl Mapper {
             k: g.distortion / 100.0 * 0.5,
             ca_red: g.ca_red / 100.0 * 0.01,
             ca_blue: g.ca_blue / 100.0 * 0.01,
+            lens: g.profile.as_ref().filter(|p| p.is_active()).map(|p| ProfileMap::new(p, w, h)),
         }
     }
 
@@ -115,7 +235,15 @@ impl Mapper {
         let (px, py) = (rx / denom, ry / denom);
         let r2 = px * px + py * py;
         let f = 1.0 - self.k * r2;
-        (px * f, py * f)
+        let (px, py) = (px * f, py * f);
+        // the lens's own distortion is the last thing before the original picture
+        match &self.lens {
+            Some(l) if l.dist_model != 0 => {
+                let s = l.stretch((px * px + py * py).sqrt());
+                (px * s, py * s)
+            }
+            _ => (px, py),
+        }
     }
 }
 
@@ -199,7 +327,9 @@ pub fn apply_geometry(img: &RgbImage, geometry: &Geometry) -> RgbImage {
     let half = w.max(h) as f32 / 2.0;
     let zoom = if g.constrain { constrain_zoom(&g, half, w as f32, h as f32) } else { g.scale / 100.0 };
     let m = Mapper::new(&g, half, w as f32, h as f32, zoom);
-    let fringes = g.ca_red != 0.0 || g.ca_blue != 0.0;
+    let lens = m.lens.as_ref();
+    let fringes = g.ca_red != 0.0 || g.ca_blue != 0.0 || lens.is_some_and(|l| l.tca_model != 0);
+    let dark_corners = lens.is_some_and(|l| l.vig.is_some());
     let (cx, cy) = (w as f32 / 2.0, h as f32 / 2.0);
     let raw: &[u8] = img.as_raw();
     let (wi, hi) = (w as i32, h as i32);
@@ -215,11 +345,20 @@ pub fn apply_geometry(img: &RgbImage, geometry: &Geometry) -> RgbImage {
                 sample_rgb(raw, wi, hi, gx, gy, &mut g3);
                 if fringes {
                     // the red and blue pictures are very slightly bigger or smaller than the green one
+                    let (lr, lb) = lens.map_or((1.0, 1.0), |l| l.fringe((sx * sx + sy * sy).sqrt()));
+                    let (kr, kb) = ((1.0 + m.ca_red) * lr, (1.0 + m.ca_blue) * lb);
                     let mut c = [0f32; 3];
-                    sample_rgb(raw, wi, hi, cx + sx * (1.0 + m.ca_red) * half - 0.5, cy + sy * (1.0 + m.ca_red) * half - 0.5, &mut c);
+                    sample_rgb(raw, wi, hi, cx + sx * kr * half - 0.5, cy + sy * kr * half - 0.5, &mut c);
                     g3[0] = c[0];
-                    sample_rgb(raw, wi, hi, cx + sx * (1.0 + m.ca_blue) * half - 0.5, cy + sy * (1.0 + m.ca_blue) * half - 0.5, &mut c);
+                    sample_rgb(raw, wi, hi, cx + sx * kb * half - 0.5, cy + sy * kb * half - 0.5, &mut c);
                     g3[2] = c[2];
+                }
+                if dark_corners {
+                    // the gain is for light, the pixels are in sRGB: about a power of 2.2
+                    let lift = lens.map_or(1.0, |l| l.gain((sx * sx + sy * sy).sqrt())).powf(1.0 / 2.2);
+                    for v in g3.iter_mut() {
+                        *v = (*v * lift).min(255.0);
+                    }
                 }
                 for k in 0..3 {
                     row[x * 3 + k] = (g3[k] + 0.5) as u8;
@@ -483,5 +622,77 @@ mod tests {
         // a tiny picture does not break
         let tiny = flat(1, 1, 5);
         assert_eq!(apply_geometry(&tiny, &with(|g| g.rotate = 5.0)), tiny);
+    }
+
+    // ---- lens profile from the database ----
+
+    /// The 24-70 mm f/2.8L II at 24 mm, as the database has it, on a full-frame body.
+    fn canon_24() -> LensProfile {
+        LensProfile { name: "Canon EF 24-70mm f/2.8L II USM".into(), dist_model: 3, dist: [0.02964, -0.07853, 0.02943], tca_model: 3, tca: [1.0002104, 1.0000529, 0.0, 0.0, -0.000022, 0.0], has_vig: true, vig: [-0.5324, -0.9169, 0.6118], ..LensProfile::default() }
+    }
+    fn ramp(w: u32, h: u32) -> RgbImage {
+        // brighter towards the edges, so where a pixel comes from shows in its value
+        ImageBuffer::from_fn(w, h, |x, y| {
+            let (nx, ny) = ((x as f32 - w as f32 / 2.0) / (w as f32 / 2.0), (y as f32 - h as f32 / 2.0) / (w as f32 / 2.0));
+            Rgb([(((nx * nx + ny * ny).sqrt() * 150.0) as u8).saturating_add(20); 3])
+        })
+    }
+
+    #[test]
+    fn a_profile_that_is_switched_off_or_has_nothing_to_do_changes_nothing() {
+        let img = ramp(300, 200);
+        let off = with(|g| g.profile = Some(LensProfile { distortion: false, fringes: false, vignetting: false, ..canon_24() }));
+        assert!(off.is_identity());
+        assert_eq!(apply_geometry(&img, &off), img);
+        assert!(with(|g| g.profile = Some(LensProfile::default())).is_identity(), "a profile with no numbers is nothing");
+        assert!(!with(|g| g.profile = Some(canon_24())).is_identity());
+        // numbers that are not numbers are dropped, not trusted
+        let bad = with(|g| g.profile = Some(LensProfile { dist: [f32::NAN, 0.0, 0.0], ..canon_24() })).sanitized();
+        assert!(bad.profile.is_none());
+    }
+
+    #[test]
+    fn the_distortion_of_a_barrel_lens_is_pulled_out_towards_the_edges() {
+        let img = ramp(300, 200);
+        let only = |dist, tca, vig| with(|g| {
+            g.constrain = false;
+            g.profile = Some(LensProfile { distortion: dist, fringes: tca, vignetting: vig, ..canon_24() })
+        });
+        let out = apply_geometry(&img, &only(true, false, false));
+        // the edge now shows what was nearer the centre (darker on this ramp), the middle stays put
+        assert!(out.get_pixel(290, 100)[0] < img.get_pixel(290, 100)[0] - 3, "edge {} against {}", out.get_pixel(290, 100)[0], img.get_pixel(290, 100)[0]);
+        assert!(out.get_pixel(150, 100)[0].abs_diff(img.get_pixel(150, 100)[0]) <= 1);
+    }
+
+    #[test]
+    fn the_dark_corners_of_a_lens_are_lifted_and_the_middle_is_not() {
+        let flat = flat(300, 200, 100);
+        let out = apply_geometry(&flat, &with(|g| g.profile = Some(LensProfile { distortion: false, fringes: false, ..canon_24() })));
+        assert_eq!(out.get_pixel(150, 100)[0], 100);
+        assert!(out.get_pixel(2, 2)[0] > 110, "the corner is lighter: {}", out.get_pixel(2, 2)[0]);
+        assert!(out.get_pixel(150, 100)[0] <= out.get_pixel(60, 40)[0] && out.get_pixel(60, 40)[0] <= out.get_pixel(2, 2)[0], "lifted more the further out");
+    }
+
+    #[test]
+    fn the_colour_fringes_of_a_lens_move_red_and_blue_against_green() {
+        // a thin white line near the edge: with the profile the red copy of it moves a little
+        let img: RgbImage = ImageBuffer::from_fn(400, 200, |x, _| if (370..374).contains(&x) { Rgb([250; 3]) } else { Rgb([10; 3]) });
+        let profile = LensProfile { tca: [1.004, 0.996, 0.0, 0.0, 0.0, 0.0], distortion: false, vignetting: false, ..canon_24() };
+        let out = apply_geometry(&img, &with(|g| { g.constrain = false; g.profile = Some(profile) }));
+        let at = |x| out.get_pixel(x, 100).0;
+        let red_peak = (360..390).max_by_key(|x| at(*x)[0]).unwrap();
+        let blue_peak = (360..390).max_by_key(|x| at(*x)[2]).unwrap();
+        assert!(red_peak < blue_peak, "red {red_peak}, blue {blue_peak}: the two pictures are not the same size any more");
+    }
+
+    #[test]
+    fn the_same_profile_does_the_same_to_a_small_copy_of_the_picture() {
+        // the numbers are in units of the picture, so the preview and the full size agree
+        let big = apply_geometry(&ramp(600, 400), &with(|g| { g.constrain = false; g.profile = Some(canon_24()) }));
+        let small = apply_geometry(&ramp(300, 200), &with(|g| { g.constrain = false; g.profile = Some(canon_24()) }));
+        for (sx, sy) in [(20u32, 20u32), (150, 100), (280, 180), (290, 100)] {
+            let (a, b) = (small.get_pixel(sx, sy)[0] as i32, big.get_pixel(sx * 2, sy * 2)[0] as i32);
+            assert!((a - b).abs() <= 3, "{sx},{sy}: {a} against {b}");
+        }
     }
 }

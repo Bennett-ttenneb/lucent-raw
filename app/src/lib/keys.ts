@@ -28,6 +28,10 @@ export const REMAPPABLE = [
   { id: 'clipping', label: 'Show clipping (Develop)', key: 'j' },
   { id: 'crop', label: 'Crop (Develop)', key: 'c' },
   { id: 'zoom', label: 'Zoom to 100% (Develop)', key: 'z' },
+  { id: 'spot', label: 'Spot removal tool (Retouch)', key: 'q' },
+  { id: 'gradient', label: 'Add a linear gradient mask (Develop)', key: 'm' },
+  { id: 'brushMask', label: 'Add a brush mask (Develop)', key: 'k' },
+  { id: 'overlay', label: 'Show the selected mask as a colour overlay (Develop)', key: 'o' },
 ] as const
 export type KeyId = (typeof REMAPPABLE)[number]['id']
 

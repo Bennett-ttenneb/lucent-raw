@@ -1,11 +1,11 @@
-﻿import { useState } from 'react'
+﻿import { useEffect, useState } from 'react'
 import { api } from '../lib/api'
 import { useDevelop } from '../lib/develop'
-import { PROFILES } from '../lib/types'
+import { PROFILES, type DcpItem } from '../lib/types'
 import { Dialog } from './Primitives'
 import { SliderRow } from './SliderRow'
 
-const labelOf = (id: string) => PROFILES.find((p) => p.id === id)?.label ?? 'Standard'
+const labelOf = (id: string) => (id.startsWith('dcp:') ? id.slice(4) : PROFILES.find((p) => p.id === id)?.label ?? 'Standard')
 
 /** The profile of the open photo: the look it starts from. Browse shows the photo itself in every profile. */
 export function ProfileRow() {
@@ -38,6 +38,7 @@ export function ProfileRow() {
           onReset={() => void useDevelop.getState().setAndCommit({ profileAmount: 100 }, { label: 'Reset profile amount', deltaText: null, valueText: '100' })}
         />
       )}
+      {profile.startsWith('dcp:') && <p className="hint">A camera profile from a DCP file: its colour looks and tone curve. The camera's own colour matrices in the file are not used.</p>}
       <ProfileBrowser open={browsing} onClose={() => setBrowsing(false)} />
     </fieldset>
   )
@@ -67,6 +68,7 @@ function ProfileBrowser({ open, onClose }: { open: boolean; onClose: () => void 
             </li>
           ))}
         </ul>
+        <CameraProfiles open={open} choose={choose} />
       </div>
       <div className="dialog-foot">
         <button type="button" className="btn" onClick={onClose}>
@@ -74,5 +76,70 @@ function ProfileBrowser({ open, onClose }: { open: boolean; onClose: () => void 
         </button>
       </div>
     </Dialog>
+  )
+}
+
+/** Camera profiles from DCP files: the ones made for this photo's camera, a search, and a button to bring in a file. */
+function CameraProfiles({ open, choose }: { open: boolean; choose: (id: string) => void }) {
+  const photoId = useDevelop((s) => s.photoId)
+  const recipe = useDevelop((s) => s.recipe)
+  const version = useDevelop((s) => s.version)
+  const [mine, setMine] = useState<DcpItem[]>([])
+  const [others, setOthers] = useState(0)
+  const [query, setQuery] = useState('')
+  const [found, setFound] = useState<DcpItem[]>([])
+  const [problem, setProblem] = useState<string | null>(null)
+  useEffect(() => {
+    if (!open || photoId === null) return
+    let live = true
+    void api()
+      .dcpList(photoId)
+      .then((r) => {
+        if (live) {
+          setMine(r.mine)
+          setOthers(r.others)
+        }
+      })
+    return () => {
+      live = false
+    }
+  }, [open, photoId])
+  const search = async (q: string) => {
+    setQuery(q)
+    setFound(q.trim().length < 2 ? [] : await api().dcpSearch(q.trim()))
+  }
+  const bringIn = async () => {
+    setProblem(null)
+    try {
+      const item = await api().dcpChoose()
+      if (item) choose(item.id)
+    } catch (e) {
+      setProblem(String(e))
+    }
+  }
+  const tile = (d: DcpItem) => (
+    <li key={d.id}>
+      <button type="button" className="profile-tile" aria-pressed={recipe.profile === d.id} onClick={() => choose(d.id)}>
+        {photoId !== null && <img src={api().renderUrl(photoId, { ...recipe, profile: d.id, profileAmount: 100 }, version, 240)} alt="" draggable={false} />}
+        <strong>{d.label}</strong>
+      </button>
+    </li>
+  )
+  return (
+    <section aria-label="Camera profiles">
+      <h3>Camera profiles</h3>
+      <p className="hint">
+        These are DCP files, such as the ones Adobe's programs keep on this computer. The program does not come with any: it reads the ones you have. {others > 0 ? `${others} others are on this computer.` : ''}
+      </p>
+      {mine.length > 0 ? <ul className="profile-grid" aria-label="Profiles for this camera">{mine.map(tile)}</ul> : <p className="hint">No profile for this photo's camera was found on this computer.</p>}
+      <div className="row">
+        <input type="search" aria-label="Search camera profiles" placeholder="Search by name, e.g. Nikon D850 landscape" value={query} onChange={(e) => void search(e.target.value)} />
+        <button type="button" className="btn sm" onClick={() => void bringIn()}>
+          Open a .dcp file…
+        </button>
+      </div>
+      {problem && <p role="alert" className="hint">{problem}</p>}
+      {found.length > 0 && <ul className="profile-grid" aria-label="Search results">{found.map(tile)}</ul>}
+    </section>
   )
 }

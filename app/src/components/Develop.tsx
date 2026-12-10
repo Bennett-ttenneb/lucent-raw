@@ -10,7 +10,7 @@ import { CalibrationPanel } from './Calibration'
 import { LicenceBanner } from './Licence'
 import { api } from '../lib/api'
 import { useSliderPrefs } from '../lib/sliderPrefs'
-import { PARAMETRIC_KEYS, type ParametricKey, BANDS, BAND_COLOURS, BASIC_GROUPS, DEFAULT_RECIPE, GRAIN, LENS, TRANSFORM, geometryStep, lensIsDefault, transformIsDefault, type GeometryDef, MIXER_KINDS, MIXER_KIND_LABEL, NOISE_REDUCTION, SHARPENING, VIGNETTE, cropKey, detailIsDefault, detailStep, effectStep, effectsIsDefault, isDefault, mixerIsDefault, mixerStep, recipesEqual, stepForSlider, useDevelop, windowFor, withMixer, type DetailDef, type EffectDef, type MixerKind, type SliderDef, type ZoomState } from '../lib/develop'
+import { PARAMETRIC_KEYS, type ParametricKey, BANDS, BAND_COLOURS, BASIC_GROUPS, DEFAULT_RECIPE, GRAIN, LENS, TRANSFORM, geometryStep, lensIsDefault, transformIsDefault, type GeometryDef, MIXER_KINDS, MIXER_KIND_LABEL, NOISE_REDUCTION, SHARPENING, VIGNETTE, cropKey, detailIsDefault, detailStep, effectStep, effectsIsDefault, isDefault, mixerIsDefault, mixerStep, recipesEqual, stepForSlider, useDevelop, zoomWindow, withMixer, type DetailDef, type EffectDef, type MixerKind, type SliderDef, type ZoomState, type ZoomWin } from '../lib/develop'
 import { anyPortraitActive } from '../lib/portraitedit'
 import { addPoint, curveValues, isStraight, movePoint, type Point } from '../lib/curve'
 import { num } from '../lib/format'
@@ -66,7 +66,9 @@ function useRendered(photoId: number | null, recipe: Recipe, saved: Recipe, show
   // a preset under the pointer is shown as if applied (fitted view only), rendered small like a drag
   const previewing = !!hover && !zoom.on && !showOriginal
   const dragging = previewing || (!showOriginal && !recipesEqual(recipe, saved))
-  const win = zoom.on ? windowFor(zoom.cx, zoom.cy, zoom.width, zoom.height, zoom.vw, zoom.vh) : null
+  // the window rendered is bigger than the stage and is kept while panning stays well inside it
+  const lastWin = useRef<ZoomWin | null>(null)
+  const win = (lastWin.current = zoom.on ? zoomWindow(lastWin.current, zoom.cx, zoom.cy, zoom.width, zoom.height, zoom.vw, zoom.vh) : null)
   // "Before" at 1:1 keeps the crop, so the full-size picture prepared for it still fits
   // the frame tool shows the whole picture to frame, so the crop (and what is placed on the cropped picture) is left out
   const base = showOriginal ? (zoom.on ? { ...DEFAULT_RECIPE, crop: recipe.crop } : DEFAULT_RECIPE) : framing ? { ...recipe, crop: DEFAULT_RECIPE.crop, masks: [], spots: [], redEyes: [], portraits: [] } : previewing ? hover : recipe
@@ -282,6 +284,7 @@ function DetailPanel() {
           <DetailRow key={d.key} def={d} />
         ))}
       </fieldset>
+      <p className="hint">AI Denoise cleans the whole photo with a model that runs on this computer: the first time takes a few seconds (up to half a minute at 1:1 or in an export of a large photo), then the slider only blends.</p>
       <p className="hint">Sharpening and noise are easiest to judge up close. The picture is shown whole, so the effect looks subtle here and shows fully in an export.</p>
     </Panel>
   )
@@ -312,6 +315,103 @@ function GeometryRow({ def }: { def: GeometryDef }) {
   )
 }
 
+/** The lens profile: the database's numbers for this photo's own lens (distortion, colour fringes, dark corners). */
+function LensProfileBox() {
+  const photoId = useDevelop((s) => s.photoId)
+  const profile = useDevelop((s) => s.recipe.geometry.profile)
+  const [busy, setBusy] = useState(false)
+  const [missing, setMissing] = useState(false)
+  const [query, setQuery] = useState('')
+  const [hits, setHits] = useState<{ name: string; score: number }[]>([])
+  useEffect(() => {
+    setMissing(false)
+    setHits([])
+    setQuery('')
+  }, [photoId])
+  const apply = (p: Recipe['geometry']['profile'], label: string) => {
+    const d = useDevelop.getState()
+    void d.setAndCommit({ geometry: { ...d.recipe.geometry, profile: p } }, { label, deltaText: null, valueText: p?.name ?? null })
+  }
+  const find = async () => {
+    if (photoId === null) return
+    setBusy(true)
+    try {
+      const p = await api().lensProfileFind(photoId)
+      if (p) apply(p, 'Lens profile on')
+      setMissing(!p)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const search = async (q: string) => {
+    setQuery(q)
+    if (photoId === null || q.trim().length < 2) return setHits([])
+    setHits(await api().lensProfileSearch(photoId, q.trim()))
+  }
+  const choose = async (name: string) => {
+    if (photoId === null) return
+    const p = await api().lensProfileUse(photoId, name)
+    if (p) {
+      apply(p, 'Lens profile on')
+      setMissing(false)
+      setHits([])
+      setQuery('')
+    }
+  }
+  const part = (key: 'distortion' | 'fringes' | 'vignetting', label: string, has: boolean) => (
+    <button
+      type="button"
+      className="btn sm"
+      aria-pressed={!!profile?.[key] && has}
+      disabled={!has}
+      title={has ? undefined : 'The database has no numbers for this'}
+      onClick={() => profile && apply({ ...profile, [key]: !profile[key] }, `Lens profile: ${label.toLowerCase()} ${profile[key] ? 'off' : 'on'}`)}
+    >
+      {label}
+    </button>
+  )
+  return (
+    <div className="lens-profile" role="group" aria-label="Lens profile">
+      {profile ? (
+        <>
+          <p className="hint" data-testid="lens-profile-name">
+            Profile: <strong>{profile.name}</strong>
+          </p>
+          <div className="row">
+            {part('distortion', 'Distortion', profile.distModel !== 0)}
+            {part('fringes', 'Colour fringes', profile.tcaModel !== 0)}
+            {part('vignetting', 'Dark corners', profile.hasVig)}
+          </div>
+          <button type="button" className="btn sm ghost" onClick={() => apply(null, 'Lens profile off')}>
+            Remove the profile
+          </button>
+        </>
+      ) : (
+        <button type="button" className="btn sm" disabled={busy || photoId === null} onClick={() => void find()}>
+          Use the lens profile
+        </button>
+      )}
+      {missing && !profile && <p className="hint">No profile found for the lens in this photo. Search for it by name:</p>}
+      {(missing || profile) && (
+        <>
+          <input type="search" aria-label="Search lenses" placeholder="Search lenses, e.g. 24-70 f/2.8" value={query} onChange={(e) => void search(e.target.value)} />
+          {hits.length > 0 && (
+            <ul className="lens-hits">
+              {hits.map((h) => (
+                <li key={h.name}>
+                  <button type="button" className="btn sm ghost" onClick={() => void choose(h.name)}>
+                    {h.name}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
 function LensPanel() {
   const edited = useDevelop((s) => !lensIsDefault(s.recipe))
   return (
@@ -324,17 +424,18 @@ function LensPanel() {
           disabled={!edited}
           onClick={() => {
             const d = useDevelop.getState()
-            void d.setAndCommit({ geometry: { ...d.recipe.geometry, distortion: 0, caRed: 0, caBlue: 0 } }, { label: 'Reset lens corrections', deltaText: null, valueText: null })
+            void d.setAndCommit({ geometry: { ...d.recipe.geometry, distortion: 0, caRed: 0, caBlue: 0, profile: null } }, { label: 'Reset lens corrections', deltaText: null, valueText: null })
           }}
         >
           Reset
         </button>
       }
     >
+      <LensProfileBox />
       {LENS.map((d) => (
         <GeometryRow key={d.key} def={d} />
       ))}
-      <p className="hint">Set by eye: there is no lens database. Distortion above 0 pushes the edges outward (barrel), below 0 pulls them in (pincushion).</p>
+      <p className="hint">The sliders add to the lens profile. Distortion above 0 pushes the edges outward (barrel), below 0 pulls them in (pincushion).</p>
     </Panel>
   )
 }
@@ -353,7 +454,7 @@ function TransformPanel() {
           onClick={() => {
             const d = useDevelop.getState()
             const g = d.recipe.geometry
-            void d.setAndCommit({ geometry: { ...DEFAULT_RECIPE.geometry, distortion: g.distortion, caRed: g.caRed, caBlue: g.caBlue } }, { label: 'Reset transform', deltaText: null, valueText: null })
+            void d.setAndCommit({ geometry: { ...DEFAULT_RECIPE.geometry, distortion: g.distortion, caRed: g.caRed, caBlue: g.caBlue, profile: g.profile } }, { label: 'Reset transform', deltaText: null, valueText: null })
           }}
         >
           Reset

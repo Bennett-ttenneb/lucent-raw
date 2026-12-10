@@ -1,5 +1,11 @@
 # Third-party material
 
+## Lensfun lens database
+
+- File: `app/src-tauri/resources/lensfun.json` (made from the `data/db/*.xml` files of https://github.com/lensfun/lensfun, commit f6becae, 7 December 2026, by `tools/make-lens-db.mjs`: 1,579 lenses, 1,062 cameras).
+- Licence: Creative Commons Attribution-ShareAlike 3.0 (CC BY-SA 3.0). The licence text is kept as `licences/LENSFUN-CC-BY-SA-3.0.txt`. The data file is a changed form of the database (only the numbers the program uses, in JSON), so it stays under the same licence, and anyone may take it, change it and share it on the same terms.
+- Used by `app/src-tauri/src/lenscorr.rs` and `geometry.rs` for the lens profile. Compiled into the program; nothing is sent anywhere.
+
 ## YuNet face detection model
 
 - File: `app/src-tauri/resources/face_detection_yunet_2023mar.onnx` (232,589 bytes, SHA-256 `8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4`)

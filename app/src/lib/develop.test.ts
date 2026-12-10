@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { setApi } from './api'
 import { useStore } from './store'
-import { DEFAULT_RECIPE, GRAIN, LENS, TRANSFORM, VIGNETTE, geometryStep, lensIsDefault, transformIsDefault, clamp, clampCentre, cropKey, detailIsDefault, effectStep, effectsIsDefault, detailStep, isDefault, mixerIsDefault, mixerStep, recipesEqual, signed, stepForSlider, useDevelop, windowFor, withMixer } from './develop'
+import { DEFAULT_RECIPE, GRAIN, LENS, TRANSFORM, VIGNETTE, geometryStep, lensIsDefault, transformIsDefault, clamp, clampCentre, ZOOM_PAD, zoomWindow, cropKey, detailIsDefault, effectStep, effectsIsDefault, detailStep, isDefault, mixerIsDefault, mixerStep, recipesEqual, signed, stepForSlider, useDevelop, windowFor, withMixer } from './develop'
 import { parseKey } from './keys'
 import { createMockApi } from './mockApi'
 
@@ -396,5 +396,37 @@ describe('lens corrections and transform', () => {
     expect(useDevelop.getState().recipe.geometry.vertical).toBe(30)
     expect(useDevelop.getState().recipe.geometry.scale).toBe(100)
     expect(useDevelop.getState().history[0].label).toBe('Transform: Vertical')
+  })
+})
+
+describe('the window rendered at 1:1', () => {
+  const [W, H, vw, vh] = [6000, 4000, 1000, 600]
+  it('is bigger than the stage, so a pan inside it asks for nothing new', () => {
+    const first = zoomWindow(null, 3000, 2000, W, H, vw, vh)
+    expect(first.w).toBe(Math.round(vw * (1 + 2 * ZOOM_PAD)))
+    expect(first.h).toBeGreaterThan(vh)
+    // the stage moves a little: the very same window is kept
+    expect(zoomWindow(first, 3000 + 150, 2000 - 100, W, H, vw, vh)).toBe(first)
+  })
+  it('asks for a new window before the stage reaches the edge of the old one', () => {
+    const first = zoomWindow(null, 3000, 2000, W, H, vw, vh)
+    const next = zoomWindow(first, 3000 + vw * ZOOM_PAD, 2000, W, H, vw, vh) // nearly at the edge
+    expect(next).not.toBe(first)
+    expect(next.x).toBeGreaterThan(first.x)
+    // and the stage is always inside what is asked for
+    expect(next.x).toBeLessThanOrEqual(3000 + vw * ZOOM_PAD - vw / 2)
+    expect(next.x + next.w).toBeGreaterThanOrEqual(3000 + vw * ZOOM_PAD + vw / 2)
+  })
+  it('needs no cushion on a side that is already at the edge of the picture, and stays inside the picture', () => {
+    const corner = zoomWindow(null, 500, 300, W, H, vw, vh)
+    expect([corner.x, corner.y]).toEqual([0, 0])
+    expect(zoomWindow(corner, 510, 300, W, H, vw, vh)).toBe(corner)
+    const far = zoomWindow(null, W, H, W, H, vw, vh)
+    expect(far.x + far.w).toBe(W)
+    expect(far.y + far.h).toBe(H)
+    // a small picture is its own window
+    expect(zoomWindow(null, 100, 50, 300, 200, 800, 600)).toEqual({ x: 0, y: 0, w: 300, h: 200 })
+    // a window left over from another picture is not reused
+    expect(zoomWindow({ x: 5000, y: 0, w: 1400, h: 900 }, 100, 50, 300, 200, 800, 600)).toEqual({ x: 0, y: 0, w: 300, h: 200 })
   })
 })

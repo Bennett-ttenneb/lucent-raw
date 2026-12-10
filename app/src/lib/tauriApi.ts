@@ -94,6 +94,18 @@ export const tauriApi: Api = {
   appVersion: () => call('app_version'),
   updateCheck: () => call('update_check'),
   updateOpen: (version) => call('update_open', { version }),
+  updateInstall: (version) => call('update_install', { version }),
+  updateProgress: () => call('update_progress'),
+  dcpList: (id) => call('dcp_list', { id }),
+  dcpSearch: (query) => call('dcp_search', { query }),
+  enlargeCancel: () => call('enlarge_cancel'),
+  dcpChoose: async () => {
+    const r = await open({ multiple: false, title: 'Choose a camera profile (.dcp)', filters: [{ name: 'Camera profiles', extensions: ['dcp'] }] })
+    return typeof r === 'string' ? call('dcp_import', { path: r }) : null
+  },
+  lensProfileFind: (id) => call('lens_profile_find', { id }),
+  lensProfileSearch: (id, query) => call('lens_profile_search', { id, query }),
+  lensProfileUse: (id, name) => call('lens_profile_use', { id, name }),
   donateUrl: () => call('donate_url'),
   donateOpen: () => call('donate_open'),
   cardUrl: () => call('card_url'),
@@ -145,6 +157,9 @@ export const tauriApi: Api = {
     const r = await open({ multiple: false, title, filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }] })
     return typeof r === 'string' ? r : null
   },
+  watermarkImport: (path) => call('watermark_import', { path }),
+  watermarkList: () => call('watermark_list'),
+  watermarkRemove: (path) => call('watermark_remove', { path }),
   photoIds: (query) => call('photo_ids', { query }),
   photoRemove: (ids) => call('photo_remove', { ids }),
   photoDeletePreview: (ids) => call('photo_delete_preview', { ids }),

@@ -412,7 +412,11 @@ pub fn edited_picture_with(src: &Path, size: &dyn Fn(u32, u32) -> u32, recipe: O
         // geometry at full size, then shrink, then the per-pixel tone work on fewer pixels
         let r = r.sanitized();
         // lens corrections and transform first, then the crop, both at full size
-        let rgb = img.to_rgb8();
+        let mut rgb = img.to_rgb8();
+        if r.detail.ai_denoise > 0.0 {
+            let iso = read_meta(src).iso.map(|i| i as f32).unwrap_or(800.0);
+            rgb = crate::denoise::applied(&src.to_string_lossy(), &rgb, iso, r.detail.ai_denoise / 100.0)?;
+        }
         let bent = if r.geometry.is_identity() { rgb } else { crate::geometry::apply_geometry(&rgb, &r.geometry) };
         let cropped = develop::apply_crop(&bent, &r.crop);
         // spots work on the picture at full size, before it is shrunk

@@ -177,6 +177,39 @@ pub fn denoise(img: &RgbImage, iso: f32, amount: f32, progress: &(dyn Fn(usize, 
     Ok(out)
 }
 
+/// The pictures that were denoised, newest last, so moving a slider only blends and does not run the model again.
+static CACHE: std::sync::Mutex<Vec<(String, Arc<RgbImage>)>> = std::sync::Mutex::new(Vec::new());
+
+/// The picture with AI denoise applied at `amount` (0 to 1): the model's result is kept for `key` (the photo) and size, and the amount only
+/// blends between the picture and it. The first call for a picture runs the model (seconds for a preview, half a minute for a big photo).
+pub fn applied(key: &str, img: &RgbImage, iso: f32, amount: f32) -> Result<RgbImage, String> {
+    let amount = amount.clamp(0.0, 1.0);
+    if amount <= 0.0 {
+        return Ok(img.clone());
+    }
+    let k = format!("{key}|{}x{}", img.width(), img.height());
+    let mut cache = CACHE.lock().map_err(|_| "busy".to_string())?;
+    let den = match cache.iter().find(|(n, _)| *n == k) {
+        Some((_, d)) => d.clone(),
+        None => {
+            let d = Arc::new(denoise(img, iso, 1.0, &|_, _| {})?);
+            cache.push((k, d.clone()));
+            if cache.len() > 3 {
+                cache.remove(0);
+            }
+            d
+        }
+    };
+    drop(cache);
+    let mut out = img.clone();
+    for (o, d) in out.pixels_mut().zip(den.pixels()) {
+        for c in 0..3 {
+            o[c] = (o[c] as f32 * (1.0 - amount) + d[c] as f32 * amount).round() as u8;
+        }
+    }
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -205,6 +238,15 @@ mod tests {
             }
         }
         (s / (a.width() * a.height() * 3) as f64).sqrt()
+    }
+
+    #[test]
+    fn applied_blends_the_kept_result_and_a_zero_amount_is_the_picture() {
+        let (clean, noisy) = pair();
+        assert_eq!(applied("t-blend", &noisy, 1600.0, 0.0).unwrap(), noisy);
+        let (full, half) = (applied("t-blend", &noisy, 1600.0, 1.0).unwrap(), applied("t-blend", &noisy, 1600.0, 0.5).unwrap());
+        let (e0, eh, e1) = (error(&noisy, &clean), error(&half, &clean), error(&full, &clean));
+        assert!(e1 < eh && eh < e0, "{e0:.1} {eh:.1} {e1:.1}");
     }
 
     #[test]

@@ -33,10 +33,10 @@ describe('round 1 helpers', () => {
     expect(moveText('contrast', -5)).toBe('-5')
   })
   it('a shortcut letter can be changed, a taken or odd letter is refused, and Reset puts them back', () => {
-    expect(setKey('pick', 'q')).toBeNull()
-    expect(parseKey({ key: 'q' })).toEqual({ type: 'flag', value: 1 })
+    expect(setKey('pick', 't')).toBeNull()
+    expect(parseKey({ key: 't' })).toEqual({ type: 'flag', value: 1 })
     expect(parseKey({ key: 'p' })).toBeNull()
-    expect(setKey('reject', 'q')).toMatch(/already used/)
+    expect(setKey('reject', 't')).toMatch(/already used/)
     expect(setKey('reject', '5')).toMatch(/one letter/)
     expect(setKey('quick', 'w')).toBeNull()
     expect(parseKey({ key: 'W', shiftKey: true })).toEqual({ type: 'target' })

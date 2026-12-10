@@ -36,6 +36,16 @@ const MAX_AI_PIXELS: u64 = 100_000_000;
 
 type Model = TypedRunnableModel;
 
+/// Set when the person presses Cancel while an export is enlarging; the tiles stop and the export ends.
+static CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub const CANCELLED: &str = "Stopped: the enlarging was cancelled.";
+pub fn cancel(on: bool) {
+    CANCEL.store(on, Ordering::SeqCst);
+}
+pub fn cancelled() -> bool {
+    CANCEL.load(Ordering::SeqCst)
+}
+
 fn model() -> Result<&'static Arc<Model>, String> {
     static CACHE: OnceLock<Result<Arc<Model>, String>> = OnceLock::new();
     CACHE
@@ -117,6 +127,9 @@ pub fn ai_x4(img: &RgbImage, progress: &(dyn Fn(usize, usize) + Sync)) -> Result
                 let (jobs, out, done) = (&jobs, &out, &done);
                 s.spawn(move || -> Result<(), String> {
                     for &(x0, y0) in jobs.iter().skip(t).step_by(threads) {
+                        if cancelled() {
+                            return Err(CANCELLED.into());
+                        }
                         let result = model.run(tvec!(tile_input(img, x0, y0).into())).map_err(|e| format!("enlarging stopped: {e}"))?;
                         let view = result[0].to_plain_array_view::<f32>().map_err(|e| e.to_string())?;
                         let shape = view.shape().to_vec();

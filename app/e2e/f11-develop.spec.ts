@@ -335,6 +335,9 @@ test.describe('F05 develop: detail', () => {
 test.describe('F05 develop: 1:1 zoom and pan', () => {
   const zoomImg = (page: Page) => page.locator('img.zoom-img')
   const stage = (page: Page) => page.locator('.stage')
+  // the left and top edge of what the stage shows, in the picture's own pixels (the rendered window is bigger than the stage, so data-x alone is not it)
+  const viewX = async (page: Page) => Number(await zoomImg(page).getAttribute('data-x')) + ((await stage(page).boundingBox())!.x - (await zoomImg(page).boundingBox())!.x)
+  const viewY = async (page: Page) => Number(await zoomImg(page).getAttribute('data-y')) + ((await stage(page).boundingBox())!.y - (await zoomImg(page).boundingBox())!.y)
   const at = async (page: Page, fx: number, fy: number) => {
     const b = (await stage(page).boundingBox())!
     return { x: b.x + b.width * fx, y: b.y + b.height * fy }
@@ -357,13 +360,13 @@ test.describe('F05 develop: 1:1 zoom and pan', () => {
     const left = await at(page, 0.3, 0.5)
     await page.mouse.click(left.x, left.y)
     await expect(zoomImg(page)).toBeVisible()
-    const x1 = Number(await zoomImg(page).getAttribute('data-x'))
+    const x1 = await viewX(page)
     await page.keyboard.press('z')
     const right = await at(page, 0.7, 0.5)
     await page.mouse.click(right.x, right.y)
     await expect(zoomImg(page)).toBeVisible()
     await expect(async () => {
-      expect(Number(await zoomImg(page).getAttribute('data-x'))).toBeGreaterThan(x1 + 200)
+      expect(await viewX(page)).toBeGreaterThan(x1 + 200)
     }).toPass()
   })
 
@@ -371,7 +374,7 @@ test.describe('F05 develop: 1:1 zoom and pan', () => {
     await openDevelop(page)
     await page.keyboard.press('z')
     await expect(zoomImg(page)).toBeVisible()
-    const x0 = Number(await zoomImg(page).getAttribute('data-x'))
+    const x0 = await viewX(page)
     const p = await at(page, 0.5, 0.5)
     await page.mouse.move(p.x, p.y)
     await page.mouse.down()
@@ -379,7 +382,7 @@ test.describe('F05 develop: 1:1 zoom and pan', () => {
     await page.mouse.up()
     await expect(zoomImg(page)).toBeVisible() // still zoomed
     await expect(async () => {
-      expect(Number(await zoomImg(page).getAttribute('data-x'))).toBeGreaterThan(x0 + 100) // dragged left, so the view moved right
+      expect(await viewX(page)).toBeGreaterThan(x0 + 100) // dragged left, so the view moved right
     }).toPass()
   })
 
@@ -388,9 +391,11 @@ test.describe('F05 develop: 1:1 zoom and pan', () => {
     await page.keyboard.press('z')
     await expect(zoomImg(page)).toBeVisible()
     const [img, box] = [(await zoomImg(page).boundingBox())!, (await stage(page).boundingBox())!]
-    expect(Math.abs(img.x - box.x)).toBeLessThan(3)
-    expect(Math.abs(img.y - box.y)).toBeLessThan(3)
-    expect(Math.abs(img.width - box.width)).toBeLessThan(3)
+    // the rendered window is a little bigger than the stage (so panning needs no new render); it must cover the stage and be centred on it
+    expect(img.x).toBeLessThan(box.x + 3)
+    expect(img.y).toBeLessThan(box.y + 3)
+    expect(img.x + img.width).toBeGreaterThan(box.x + box.width - 3)
+    expect(img.y + img.height).toBeGreaterThan(box.y + box.height - 3)
   })
 
   test('F05-Z3c the Navigator sits under Presets, its frame follows the view, and clicking and dragging it moves the view', async ({ page }) => {
@@ -405,13 +410,13 @@ test.describe('F05 develop: 1:1 zoom and pan', () => {
     await page.mouse.click(b.x + b.width * 0.2, b.y + b.height * 0.2) // a click zooms in at that spot
     await expect(zoomImg(page)).toBeVisible()
     await expect(page.locator('.nav-view')).toHaveCount(1)
-    const x0 = Number(await zoomImg(page).getAttribute('data-x'))
+    const x0 = await viewX(page)
     await page.mouse.move(b.x + b.width * 0.2, b.y + b.height * 0.5)
     await page.mouse.down()
     await page.mouse.move(b.x + b.width * 0.9, b.y + b.height * 0.5, { steps: 6 })
     await page.mouse.up()
     await expect(async () => {
-      expect(Number(await zoomImg(page).getAttribute('data-x'))).toBeGreaterThan(x0 + 100)
+      expect(await viewX(page)).toBeGreaterThan(x0 + 100)
     }).toPass()
   })
 
@@ -438,8 +443,8 @@ test.describe('F05 develop: 1:1 zoom and pan', () => {
       await page.mouse.up()
     }
     await expect(async () => {
-      expect(Number(await zoomImg(page).getAttribute('data-x'))).toBe(0) // stopped at the left edge
-      expect(Number(await zoomImg(page).getAttribute('data-y'))).toBe(0)
+      expect(Math.abs(await viewX(page))).toBeLessThan(2) // stopped at the left edge
+      expect(Math.abs(await viewY(page))).toBeLessThan(2)
     }).toPass()
     await page.getByRole('button', { name: 'Fit' }).click()
     await expect(zoomImg(page)).toHaveCount(0)
@@ -1249,7 +1254,7 @@ test.describe('F06 masks: ranges and combining', () => {
 })
 
 test.describe('F05 develop: lens corrections and transform', () => {
-  const lens = (page: Page) => page.locator('section.panel', { has: page.getByText('Set by eye: there is no lens database') })
+  const lens = (page: Page) => page.locator('section.panel', { has: page.getByText('The sliders add to the lens profile') })
   const transform = (page: Page) => page.locator('section.panel', { has: page.getByRole('button', { name: 'Constrain to picture' }) })
   const field = async (box: ReturnType<typeof lens>, page: Page, name: string, value: string) => {
     const input = box.getByRole('textbox', { name: `${name} value` })
@@ -1267,6 +1272,24 @@ test.describe('F05 develop: lens corrections and transform', () => {
     await expect(transform(page).getByRole('slider', { name: 'Rotate', exact: true })).toHaveAttribute('max', '10')
     await expect(transform(page).getByRole('slider', { name: 'Scale', exact: true })).toHaveValue('100')
     await expect(transform(page).getByRole('button', { name: 'Constrain to picture' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  test('F05-G1b the lens profile is found for the photo, each part can be switched off, the search finds a lens by words, and removing it puts the picture back', async ({ page }) => {
+    await openDevelop(page)
+    const name = lens(page).getByTestId('lens-profile-name')
+    await expect(name).toHaveCount(0)
+    await lens(page).getByRole('button', { name: 'Use the lens profile' }).click()
+    await expect(name).toContainText('Canon EF 24-70mm f/2.8L II USM')
+    await expect(history(page).getByRole('button', { name: /Lens profile on/ })).toBeVisible()
+    const fringes = lens(page).getByRole('button', { name: 'Colour fringes' })
+    await expect(fringes).toHaveAttribute('aria-pressed', 'true')
+    await fringes.click()
+    await expect(fringes).toHaveAttribute('aria-pressed', 'false')
+    await lens(page).getByRole('searchbox', { name: 'Search lenses' }).fill('24-70')
+    await expect(lens(page).getByRole('button', { name: 'Canon EF 24-70mm f/2.8L II USM' })).toBeVisible()
+    await lens(page).getByRole('button', { name: 'Remove the profile' }).click()
+    await expect(name).toHaveCount(0)
+    await expect(lens(page).getByRole('button', { name: 'Reset' })).toBeDisabled()
   })
 
   test('F05-G2 a transform slider is saved with its panel name, survives leaving Develop, and marks the photo edited', async ({ page }) => {

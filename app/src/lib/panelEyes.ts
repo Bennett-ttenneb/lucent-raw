@@ -36,6 +36,7 @@ export function withPanelsOff(r: Recipe, off: readonly string[]): Recipe {
       const keys = (id === 'lens' ? LENS : TRANSFORM).map((d) => d.key)
       const geometry = { ...out.geometry }
       for (const k of keys) (geometry as Record<string, unknown>)[k] = (DEFAULT_RECIPE.geometry as Record<string, unknown>)[k]
+      if (id === 'lens') geometry.profile = null
       out = { ...out, geometry }
     }
   }

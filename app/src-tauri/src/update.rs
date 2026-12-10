@@ -3,9 +3,17 @@
 //! When the person leaves it switched on, the program asks GitHub once, as it starts, for the list of Lucent Raw's
 //! releases, and says so when one is newer than the one running. That request carries nothing about the person, their
 //! photos or their catalog: GitHub sees the computer's internet address and the words "LucentRaw/<version>", as any
-//! web site does. Nothing is downloaded or installed here; the person is shown the release page and decides.
+//! web site does. Nothing is downloaded or installed unless the person chooses "Update now" in the box that appears:
+//! then the installer of that release is downloaded from the program's own GitHub page, checked against the checksum
+//! GitHub publishes for it, and started.
 
 use serde::Serialize;
+use sha2::{Digest, Sha256};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// How much of the installer has been downloaded, and how big it is (0 until known): read by the progress bar.
+pub static DOWNLOADED: AtomicU64 = AtomicU64::new(0);
+pub static TOTAL: AtomicU64 = AtomicU64::new(0);
 
 const RELEASES_API: &str = "https://api.github.com/repos/Bennett-ttenneb/lucent-raw/releases?per_page=30";
 pub const RELEASES_PAGE: &str = "https://github.com/Bennett-ttenneb/lucent-raw/releases";
@@ -65,6 +73,31 @@ pub struct Update {
     pub latest: Option<String>,
     /// The page of that release.
     pub url: Option<String>,
+    /// The Windows installer of that release, when it has one that can be checked (a name, size and checksum from GitHub).
+    pub installer: Option<Installer>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Installer {
+    pub name: String,
+    pub url: String,
+    pub size: u64,
+    pub sha256: String,
+}
+
+/// The installer among a release's files: it must be named exactly like the installer of that version, sit on this program's own
+/// GitHub download address, have a sensible size and come with a SHA-256 checksum from GitHub. Anything else is not offered.
+fn installer_of(release: &serde_json::Value, version: &str) -> Option<Installer> {
+    let name = format!("Lucent.Raw_{version}_x64-setup.exe");
+    let prefix = format!("https://github.com/Bennett-ttenneb/lucent-raw/releases/download/v{version}/");
+    release.get("assets")?.as_array()?.iter().find_map(|a| {
+        let (n, url) = (a.get("name")?.as_str()?, a.get("browser_download_url")?.as_str()?);
+        let size = a.get("size")?.as_u64()?;
+        let sha = a.get("digest")?.as_str()?.strip_prefix("sha256:")?.to_ascii_lowercase();
+        let ok = n == name && url == format!("{prefix}{name}") && size > 1_000_000 && size < 2_000_000_000 && sha.len() == 64 && sha.bytes().all(|b| b.is_ascii_hexdigit());
+        ok.then(|| Installer { name: n.to_string(), url: url.to_string(), size, sha256: sha })
+    })
 }
 
 /// The page of a release. The version is checked first, so nothing but digits, dots and "-test" or "-beta" can be in the address.
@@ -83,16 +116,17 @@ pub fn newest(current: &str, releases_json: &str) -> Result<Update, String> {
     let best = list
         .iter()
         .filter(|r| r.get("draft").and_then(|d| d.as_bool()) != Some(true))
-        .filter_map(|r| r.get("tag_name").and_then(|t| t.as_str()))
-        .filter_map(|t| parse_version(t).map(|v| (v, t)))
-        .max_by_key(|(v, _)| *v);
+        .filter_map(|r| r.get("tag_name").and_then(|t| t.as_str()).map(|t| (r, t)))
+        .filter_map(|(r, t)| parse_version(t).map(|v| (v, t, r)))
+        .max_by_key(|(v, _, _)| *v);
     Ok(match best {
-        Some((v, tag)) if v > mine => {
+        Some((v, tag, release)) if v > mine => {
             let tag = tag.trim();
             let version = tag.strip_prefix('v').unwrap_or(tag).to_string();
-            Update { current: current.to_string(), url: release_url(&version), latest: Some(version) }
+            let installer = installer_of(release, &version);
+            Update { current: current.to_string(), url: release_url(&version), latest: Some(version), installer }
         }
-        _ => Update { current: current.to_string(), latest: None, url: None },
+        _ => Update { current: current.to_string(), latest: None, url: None, installer: None },
     })
 }
 
@@ -110,6 +144,62 @@ pub fn check(current: &str) -> Result<Update, String> {
     use std::io::Read;
     answer.into_reader().take(1024 * 1024).read_to_string(&mut text).map_err(|_| "The answer from GitHub could not be read.".to_string())?;
     newest(current, &text)
+}
+
+/// Hosts GitHub sends release downloads through. A download that is sent anywhere else is refused.
+fn trusted_download_host(url: &str) -> bool {
+    let Some(rest) = url.strip_prefix("https://") else { return false };
+    let host = rest.split(['/', '?', '#', ':']).next().unwrap_or("");
+    host == "github.com" || host.ends_with(".githubusercontent.com")
+}
+
+/// Download the installer to a folder of its own in the temporary folder, check its size and its SHA-256 against what GitHub
+/// published, and return where it is. A file that does not match is deleted and never started.
+pub fn download_installer(current: &str, inst: &Installer) -> Result<std::path::PathBuf, String> {
+    use std::io::{Read, Write};
+    let dir = std::env::temp_dir().join("LucentRaw-update");
+    std::fs::create_dir_all(&dir).map_err(|e| format!("The download folder could not be made: {e}"))?;
+    let path = dir.join(&inst.name);
+    let agent = ureq::AgentBuilder::new().timeout_connect(std::time::Duration::from_secs(15)).timeout_read(std::time::Duration::from_secs(30)).redirects(0).build();
+    let mut url = inst.url.clone();
+    let mut answer = None;
+    for _ in 0..5 {
+        if !trusted_download_host(&url) {
+            return Err("The download was sent to an address that is not GitHub's, so it was stopped.".into());
+        }
+        match agent.get(&url).set("User-Agent", &format!("LucentRaw/{current}")).call() {
+            Ok(r) if (300..400).contains(&r.status()) => url = r.header("Location").ok_or("The download address was not understood.")?.to_string(),
+            Ok(r) => {
+                answer = Some(r);
+                break;
+            }
+            Err(ureq::Error::Status(c, r)) if (300..400).contains(&c) => url = r.header("Location").ok_or("The download address was not understood.")?.to_string(),
+            Err(_) => return Err("The download failed. Check your internet connection and try again.".into()),
+        }
+    }
+    let answer = answer.ok_or("The download address kept moving, so it was stopped.")?;
+    TOTAL.store(inst.size, Ordering::Relaxed);
+    DOWNLOADED.store(0, Ordering::Relaxed);
+    let mut file = std::fs::File::create(&path).map_err(|e| format!("The installer could not be saved: {e}"))?;
+    let mut reader = answer.into_reader().take(inst.size + 1);
+    let (mut hash, mut buf, mut got) = (Sha256::new(), vec![0u8; 256 * 1024], 0u64);
+    let outcome: Result<(), String> = (|| loop {
+        let n = reader.read(&mut buf).map_err(|_| "The download was interrupted. Try again.".to_string())?;
+        if n == 0 {
+            return Ok(());
+        }
+        hash.update(&buf[..n]);
+        file.write_all(&buf[..n]).map_err(|e| format!("The installer could not be saved: {e}"))?;
+        got += n as u64;
+        DOWNLOADED.store(got, Ordering::Relaxed);
+    })();
+    drop(file);
+    let sum: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    if outcome.is_err() || got != inst.size || sum != inst.sha256 {
+        let _ = std::fs::remove_file(&path);
+        return Err(outcome.err().unwrap_or_else(|| "The downloaded file did not match the one GitHub published, so it was deleted and not started.".into()));
+    }
+    Ok(path)
 }
 
 #[cfg(test)]
@@ -133,6 +223,37 @@ mod tests {
         match card_url() {
             None => assert!(CARD_URL.is_empty()),
             Some(u) => assert!(u.starts_with("https://") && !u.contains(' ') && !u.contains('"') && !u.contains('?'), "{u}"),
+        }
+    }
+
+    fn release_with(tag: &str, assets: &str) -> String {
+        format!(r#"[{{"tag_name":"{tag}","draft":false,"assets":[{assets}]}}]"#)
+    }
+    const GOOD: &str = r#"{"name":"Lucent.Raw_0.1.0-beta9_x64-setup.exe","size":342411778,"browser_download_url":"https://github.com/Bennett-ttenneb/lucent-raw/releases/download/v0.1.0-beta9/Lucent.Raw_0.1.0-beta9_x64-setup.exe","digest":"sha256:242262a5bb09d9bf91eb1f430b95bd4e8067b3518960a7c3282ead0b68a2cd49"}"#;
+
+    #[test]
+    fn a_newer_release_brings_its_installer_only_when_it_is_the_right_file_from_the_right_place_with_a_checksum() {
+        let u = newest("0.1.0-beta4", &release_with("v0.1.0-beta9", GOOD)).unwrap();
+        let i = u.installer.expect("the installer is offered");
+        assert_eq!((i.size, i.sha256.len()), (342411778, 64));
+        // another address, another name, no checksum, a tiny file: none of them is offered, and the page is still there
+        for bad in [
+            GOOD.replace("github.com/Bennett-ttenneb", "example.com/Bennett-ttenneb"),
+            GOOD.replace("\"name\":\"Lucent.Raw_0.1.0-beta9_x64-setup.exe\"", "\"name\":\"other.exe\""),
+            GOOD.replace("sha256:", "md5:"),
+            GOOD.replace("342411778", "5"),
+        ] {
+            let u = newest("0.1.0-beta4", &release_with("v0.1.0-beta9", &bad)).unwrap();
+            assert!(u.installer.is_none() && u.url.is_some(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_download_may_only_come_from_github() {
+        assert!(trusted_download_host("https://github.com/Bennett-ttenneb/lucent-raw/releases/download/v1/x.exe"));
+        assert!(trusted_download_host("https://objects.githubusercontent.com/abc?x=1"));
+        for no in ["http://github.com/x", "https://evilgithub.com/x", "https://github.com.evil.com/x", "https://example.com/github.com", "https://githubusercontent.com.evil.org/x"] {
+            assert!(!trusted_download_host(no), "{no}");
         }
     }
 

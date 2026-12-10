@@ -3,8 +3,13 @@ import { expect, open, test } from './helpers'
 import type { Page } from '@playwright/test'
 
 const dialog = (page: Page) => page.getByRole('dialog', { name: 'Preferences' })
-const openPrefs = async (page: Page, query = '') => {
+const openPrefs = async (page: Page, query = '', startCheck = true) => {
   await open(page, query)
+  if (query.includes('newer') && startCheck) {
+    // the box that offers the newer version comes up in the middle; Escape leaves it for next time
+    await expect(page.getByRole('dialog', { name: /is ready$/ })).toBeVisible()
+    await page.keyboard.press('Escape')
+  }
   await page.getByRole('button', { name: 'Preferences' }).click()
   await expect(dialog(page)).toBeVisible()
   return dialog(page)
@@ -96,7 +101,7 @@ test.describe('F18 preferences', () => {
     await expect(dlg2.getByRole('button', { name: 'Open the download page' })).toBeVisible()
     // switched off: nothing is asked at start, so nothing is announced, until Check now is pressed
     await dlg2.getByRole('checkbox', { name: 'Look for a newer version when the program starts' }).uncheck()
-    const dlg3 = await openPrefs(page, '?newer=0.1.0-beta2')
+    const dlg3 = await openPrefs(page, '?newer=0.1.0-beta2', false) // the check at start is switched off: no box
     await expect(page.getByRole('button', { name: /is available$/ })).toHaveCount(0)
     await expect(dlg3.getByRole('checkbox', { name: 'Look for a newer version when the program starts' })).not.toBeChecked()
     await dlg3.getByRole('button', { name: 'Check now' }).click()

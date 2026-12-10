@@ -82,6 +82,11 @@ test.describe('F25 develop: detail', () => {
     await expect(s(page, 'Luminance detail')).toHaveValue('50')
     await expect(s(page, 'Luminance contrast')).toHaveValue('0')
     await expect(s(page, 'Colour smoothness')).toHaveValue('50')
+    await expect(s(page, 'AI Denoise')).toHaveValue('0')
+    await setSlider(page, 'AI Denoise', '60')
+    await expect(page.getByRole('list', { name: /Edit history/ }).getByRole('button', { name: /AI Denoise/ })).toBeVisible()
+    await detail(page).getByRole('button', { name: 'Reset', exact: true }).click()
+    await expect(s(page, 'AI Denoise')).toHaveValue('0')
     await setSlider(page, 'Detail', '40')
     await setSlider(page, 'Luminance detail', '80')
     await expect(page.getByRole('list', { name: /Edit history/ }).getByRole('button', { name: /Sharpening detail/ })).toBeVisible()
@@ -109,5 +114,20 @@ test.describe('F25 develop: crop ratio of your own', () => {
     // a named ratio takes over again
     await page.getByRole('group', { name: 'Aspect ratio' }).getByRole('button', { name: '1:1' }).click()
     await expect(box.getByRole('button', { name: 'Use' })).toHaveAttribute('aria-pressed', 'false')
+  })
+})
+
+test.describe('single-key tools in Develop', () => {
+  test('SK1 M and K add a gradient and a brush mask, O shows the overlay, Q opens the spot tool', async ({ page }) => {
+    await openDevelop(page)
+    const history = page.getByRole('list', { name: /Edit history/ })
+    await page.keyboard.press('m')
+    await expect(history.getByRole('button', { name: /Add linear gradient/ })).toBeVisible()
+    await page.keyboard.press('k')
+    await expect(history.getByRole('button', { name: /Add brush/ })).toBeVisible()
+    await page.keyboard.press('o')
+    await expect(page.getByRole('button', { name: 'Show mask', exact: false }).first()).toHaveAttribute('aria-pressed', 'true')
+    await page.keyboard.press('q')
+    await expect(page.getByRole('tab', { name: 'Retouch' })).toHaveAttribute('aria-selected', 'true')
   })
 })

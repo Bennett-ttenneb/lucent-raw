@@ -1,5 +1,14 @@
 import { folderProblem } from './exportSettings'
-import type { AutoBackup, AutoBackupState, MetadataValues } from './types'
+import type { AutoBackup, AutoBackupState, LensProfile, MetadataValues } from './types'
+
+let watermarks: string[] = ['C:/AppData/watermarks/Old logo-1a2b3c4d.png']
+
+const MOCK_DCPS = [
+  { id: 'dcp:Canon EOS 5D Mark III Adobe Standard', label: 'Canon EOS 5D Mark III Adobe Standard' },
+  { id: 'dcp:Canon EOS 5D Mark III Camera Neutral', label: 'Canon EOS 5D Mark III Camera Neutral' },
+]
+
+const MOCK_LENS_PROFILE: LensProfile = { name: 'Canon EF 24-70mm f/2.8L II USM', crop: 1, calCrop: 1, calAspect: 1.5, distModel: 3, dist: [0.02964, -0.07853, 0.02943], tcaModel: 3, tca: [1.0002, 1.0001, 0, 0, 0, 0], hasVig: true, vig: [-0.53, -0.92, 0.61], distortion: true, fringes: true, vignetting: true }
 import type { Api, SmartRule, SmartRules, BookDoc, CollectionRow, PresetRow, SnapshotRow, ExportResult, Flag, FolderRow, HistoryRow, ImportItem, ImportResult, KeywordRow, Label, MetaPatch, Page, Photo, Query, Recipe } from './types'
 import { DEFAULT_RECIPE } from './types'
 import { layoutFace } from './portraitedit'
@@ -423,8 +432,17 @@ export function createMockApi(seedCount = 96, opts: MockOptions = {}): Api {
     catalogLastBackup: async () => lastBackup,
     licenceStatus: async () => licenceNow(),
     appVersion: async () => '0.1.0-beta1',
-    updateCheck: async () => (opts.newerVersion ? { current: '0.1.0-beta1', latest: opts.newerVersion, url: `https://github.com/Bennett-ttenneb/lucent-raw/releases/tag/v${opts.newerVersion}` } : { current: '0.1.0-beta1', latest: null, url: null }),
+    updateCheck: async () => (opts.newerVersion ? { current: '0.1.0-beta1', latest: opts.newerVersion, url: `https://github.com/Bennett-ttenneb/lucent-raw/releases/tag/v${opts.newerVersion}`, installer: { name: 'Lucent.Raw_setup.exe', size: 342_000_000 } } : { current: '0.1.0-beta1', latest: null, url: null, installer: null }),
     updateOpen: async () => undefined,
+    updateInstall: () => new Promise<void>((r) => setTimeout(r, 1500)),
+    updateProgress: async () => [120_000_000, 342_000_000],
+    dcpList: async () => ({ mine: MOCK_DCPS, others: 1200 }),
+    dcpSearch: async (q) => MOCK_DCPS.filter((d) => q.toLowerCase().split(/\s+/).every((w) => d.label.toLowerCase().includes(w))),
+    enlargeCancel: async () => undefined,
+    dcpChoose: async () => ({ id: 'dcp:My own profile', label: 'My own profile' }),
+    lensProfileFind: async () => MOCK_LENS_PROFILE,
+    lensProfileSearch: async (_id, query) => (/24|70|canon/i.test(query) ? [{ name: MOCK_LENS_PROFILE.name, score: 1 }] : []),
+    lensProfileUse: async () => MOCK_LENS_PROFILE,
     donateUrl: async () => (opts.donate ? 'https://www.paypal.com/donate/?business=example' : null),
     donateOpen: async () => undefined,
     cardUrl: async () => (opts.donate ? 'https://example.com/coffee.html' : null),
@@ -896,6 +914,15 @@ export function createMockApi(seedCount = 96, opts: MockOptions = {}): Api {
       const pic = (label: string, hue: number) => 'data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="480" height="320"><rect width="100%" height="100%" fill="hsl(${hue},40%,40%)"/><text x="10" y="30" fill="white">${label}</text></svg>`)
       await tick(30)
       return { before: pic('pixels repeated', 200), after: pic('enlarged: ' + method, 120) }
+    },
+    watermarkImport: async (p) => {
+      const kept = `C:/AppData/watermarks/${p.split('/').pop()}`
+      if (!watermarks.includes(kept)) watermarks.unshift(kept)
+      return kept
+    },
+    watermarkList: async () => [...watermarks],
+    watermarkRemove: async (p) => {
+      watermarks = watermarks.filter((w) => w !== p)
     },
     pickImage: async () => opts.pickImagePath ?? 'C:/Demo/logo.png',
     importThumbUrl: (path) => {

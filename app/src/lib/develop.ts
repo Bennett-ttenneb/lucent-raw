@@ -95,8 +95,8 @@ export function effectStep(def: EffectDef, before: Recipe, after: Recipe): StepI
 
 // ---- lens corrections and transform --------------------------------------------------------
 
-export type GeometryKey = Exclude<keyof Recipe['geometry'], 'constrain' | 'quarterTurns' | 'mirror'>
-export const GEOMETRY_KEYS: (keyof Recipe['geometry'])[] = ['distortion', 'caRed', 'caBlue', 'vertical', 'horizontal', 'rotate', 'aspect', 'scale', 'xOffset', 'yOffset', 'constrain', 'quarterTurns', 'mirror']
+export type GeometryKey = Exclude<keyof Recipe['geometry'], 'constrain' | 'quarterTurns' | 'mirror' | 'profile'>
+export const GEOMETRY_KEYS: Exclude<keyof Recipe['geometry'], 'profile'>[] = ['distortion', 'caRed', 'caBlue', 'vertical', 'horizontal', 'rotate', 'aspect', 'scale', 'xOffset', 'yOffset', 'constrain', 'quarterTurns', 'mirror']
 
 export interface GeometryDef {
   key: GeometryKey
@@ -123,7 +123,7 @@ export const TRANSFORM: GeometryDef[] = [
   { key: 'yOffset', label: 'Y offset', min: -100, max: 100, step: 1, digits: 0, neutral: 0 },
 ]
 export const geometryDef = (key: GeometryKey) => [...LENS, ...TRANSFORM].find((d) => d.key === key)!
-export const lensIsDefault = (r: Recipe) => LENS.every((d) => r.geometry[d.key] === d.neutral)
+export const lensIsDefault = (r: Recipe) => LENS.every((d) => r.geometry[d.key] === d.neutral) && !r.geometry.profile
 export const transformIsDefault = (r: Recipe) => TRANSFORM.every((d) => r.geometry[d.key] === d.neutral) && r.geometry.constrain === DEFAULT_RECIPE.geometry.constrain && r.geometry.quarterTurns === 0 && !r.geometry.mirror
 
 export function geometryStep(def: GeometryDef, before: Recipe, after: Recipe): StepIn {
@@ -260,6 +260,34 @@ export function windowFor(cx: number, cy: number, W: number, H: number, vw: numb
   }
 }
 
+export interface ZoomWin {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+/** How much bigger than the stage the rendered window is on each side (a fraction of the stage), and how close to its edge the stage may come before a new one is asked for. */
+export const ZOOM_PAD = 0.4
+export const ZOOM_TRIGGER = 0.15
+
+/**
+ * The window of the full-size picture to render at 1:1. It is bigger than the stage, so panning inside it needs no new render at
+ * all (the picture on screen is only slid); a new window is asked for only when the stage comes near the edge of the last one,
+ * early enough that the new one is ready before the old one runs out. `prev` is the window asked for last time.
+ */
+export function zoomWindow(prev: ZoomWin | null, cx: number, cy: number, W: number, H: number, vw: number, vh: number): ZoomWin {
+  const view = windowFor(cx, cy, W, H, vw, vh)
+  if (prev && prev.x >= 0 && prev.y >= 0 && prev.x + prev.w <= W && prev.y + prev.h <= H) {
+    const [sx, sy] = [vw * ZOOM_TRIGGER, vh * ZOOM_TRIGGER]
+    // a side that is already at the edge of the picture needs no cushion
+    const insideX = view.x >= prev.x + (prev.x > 0 ? sx : 0) && view.x + view.w <= prev.x + prev.w - (prev.x + prev.w < W ? sx : 0)
+    const insideY = view.y >= prev.y + (prev.y > 0 ? sy : 0) && view.y + view.h <= prev.y + prev.h - (prev.y + prev.h < H ? sy : 0)
+    if (insideX && insideY) return prev
+  }
+  return windowFor(cx, cy, W, H, vw * (1 + 2 * ZOOM_PAD), vh * (1 + 2 * ZOOM_PAD))
+}
+
 /** Keep the centre where the window can actually be: a picture smaller than the viewport stays centred. */
 export function clampCentre(cx: number, cy: number, W: number, H: number, vw: number, vh: number): [number, number] {
   const fit = (c: number, size: number, view: number) => (size <= view ? size / 2 : Math.min(size - view / 2, Math.max(view / 2, c)))
@@ -287,7 +315,7 @@ export const NO_ZOOM: ZoomState = { on: false, loading: false, width: 0, height:
 // ---- detail: sharpening and noise reduction -----------------------------------------------
 
 export type DetailKey = keyof Recipe['detail']
-export const DETAIL_KEYS: DetailKey[] = ['sharpAmount', 'sharpRadius', 'sharpMasking', 'sharpDetail', 'nrLuma', 'nrLumaDetail', 'nrLumaContrast', 'nrColour', 'nrColourSmooth']
+export const DETAIL_KEYS: DetailKey[] = ['sharpAmount', 'sharpRadius', 'sharpMasking', 'sharpDetail', 'nrLuma', 'nrLumaDetail', 'nrLumaContrast', 'nrColour', 'nrColourSmooth', 'aiDenoise']
 
 export interface DetailDef {
   key: DetailKey
@@ -307,6 +335,7 @@ export const SHARPENING: DetailDef[] = [
   { key: 'sharpMasking', label: 'Masking', step: 'Sharpening masking', min: 0, max: 100, step_: 1, digits: 0 },
 ]
 export const NOISE_REDUCTION: DetailDef[] = [
+  { key: 'aiDenoise', label: 'AI Denoise', step: 'AI Denoise', min: 0, max: 100, step_: 1, digits: 0 },
   { key: 'nrLuma', label: 'Luminance', step: 'Luminance noise reduction', min: 0, max: 100, step_: 1, digits: 0 },
   { key: 'nrLumaDetail', label: 'Luminance detail', step: 'Luminance noise reduction detail', min: 0, max: 100, step_: 1, digits: 0 },
   { key: 'nrLumaContrast', label: 'Luminance contrast', step: 'Luminance noise reduction contrast', min: 0, max: 100, step_: 1, digits: 0 },
@@ -371,6 +400,7 @@ export function recipesEqual(a: Recipe, b: Recipe): boolean {
     JSON.stringify(a.redEyes) === JSON.stringify(b.redEyes) &&
     JSON.stringify(a.portraits) === JSON.stringify(b.portraits) &&
     GEOMETRY_KEYS.every((k) => a.geometry[k] === b.geometry[k]) &&
+    JSON.stringify(a.geometry.profile ?? null) === JSON.stringify(b.geometry.profile ?? null) &&
     (['curve', 'curveRed', 'curveGreen', 'curveBlue'] as const).every((k) => JSON.stringify(a[k] ?? []) === JSON.stringify(b[k] ?? [])) &&
     PARAMETRIC_KEYS.every((k) => (a.parametric?.[k] ?? 0) === (b.parametric?.[k] ?? 0)) &&
     JSON.stringify(a.grading ?? DEFAULT_RECIPE.grading) === JSON.stringify(b.grading ?? DEFAULT_RECIPE.grading) &&

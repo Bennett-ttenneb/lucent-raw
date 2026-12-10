@@ -2,6 +2,8 @@ mod backups;
 mod realcheck;
 mod dngout;
 mod denoise;
+mod dcp;
+mod watermarks;
 mod depth;
 mod dpi;
 mod perf;
@@ -22,6 +24,7 @@ mod catalog;
 mod catalogs;
 mod develop;
 mod geometry;
+mod lenscorr;
 mod inpaint;
 mod masks;
 mod mcp;
@@ -96,7 +99,7 @@ struct FullCache {
 
 /// What the full-size picture was prepared for: the crop and the lens and transform settings.
 fn crop_key(r: &Recipe) -> String {
-    format!("{}|{}", serde_json::to_string(&r.crop).unwrap_or_default(), serde_json::to_string(&r.geometry).unwrap_or_default())
+    format!("{}|{}|{}", serde_json::to_string(&r.crop).unwrap_or_default(), serde_json::to_string(&r.geometry).unwrap_or_default(), r.detail.ai_denoise)
 }
 
 /// Decode the photo at full size (once) and crop it by the recipe (again only when the crop changes).
@@ -118,7 +121,14 @@ fn ensure_full(state: &AppState, id: i64, recipe: &Recipe) -> Result<Arc<image::
             Arc::new(media::decode_any(&path, false)?.to_rgb8())
         }
     };
-    let bent = if r.geometry.is_identity() { full.clone() } else { Arc::new(geometry::apply_geometry(&full, &r.geometry)) };
+    // AI denoise works on the photo before anything else, so the crop and the geometry see the cleaned picture
+    let cleaned = if r.detail.ai_denoise > 0.0 {
+        let iso = state.with(|c| c.photo_iso(id)).ok().flatten().map(|i| i as f32).unwrap_or(800.0);
+        Arc::new(denoise::applied(&format!("id{id}"), &full, iso, r.detail.ai_denoise / 100.0)?)
+    } else {
+        full.clone()
+    };
+    let bent = if r.geometry.is_identity() { cleaned } else { Arc::new(geometry::apply_geometry(&cleaned, &r.geometry)) };
     let cropped = if r.has_crop() { Arc::new(develop::apply_crop(&bent, &r.crop)) } else { bent };
     *state.full.lock().map_err(|_| "busy".to_string())? = Some(FullCache { id, full, crop_key: key, cropped: cropped.clone() });
     Ok(cropped)
@@ -1962,7 +1972,12 @@ async fn export_run(
         let dir = st.previews.lock().map_err(|_| "busy".to_string())?.clone();
         let total = paths.len();
         let mut res = ExportResult { written: 0, failed: vec![], folder: dest.to_string_lossy().into_owned(), files: vec![] };
+        upscale::cancel(false);
         for (i, (id, p, recipe)) in paths.iter().enumerate() {
+            if upscale::cancelled() {
+                res.failed.push(format!("{}: not exported, the export was cancelled.", p.file_name().and_then(|n| n.to_str()).unwrap_or("?")));
+                continue;
+            }
             let _ = app.emit("export:progress", Progress { done: i, total });
             let tiles = |done: usize, total: usize| {
                 let _ = app.emit("enlarge:progress", Progress { done, total });
@@ -2320,7 +2335,15 @@ fn app_version(app: tauri::AppHandle) -> String {
 #[tauri::command]
 async fn update_check(app: tauri::AppHandle) -> Result<update::Update, String> {
     let current = app.package_info().version.to_string();
-    tauri::async_runtime::spawn_blocking(move || update::check(&current)).await.map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || update::check(&current).map(|mut u| {
+        // updating from inside the program is built for Windows only; elsewhere the release page is the way
+        if !cfg!(target_os = "windows") {
+            u.installer = None;
+        }
+        u
+    }))
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Show the page of a release in the person's web browser. Only a release of Lucent Raw can be opened: the address is built
@@ -2331,14 +2354,67 @@ fn update_open(version: String) -> Result<(), String> {
     open_in_browser(&url)
 }
 
-fn open_in_browser(url: &str) -> Result<(), String> {
+/// "Update now": download the installer of that release (checked against GitHub's checksum), start it and close this program so it
+/// can replace the files. Windows only: on other systems the release page is the way. The installer is started by the person's own
+/// choice in the update box and is shown like any installer (it is not signed, so Windows asks first).
+#[tauri::command]
+async fn update_install(app: tauri::AppHandle, version: String) -> Result<(), String> {
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (&app, &version);
+        Err("Updating from inside the program is only built for Windows. Use the download page.".to_string())
+    }
     #[cfg(target_os = "windows")]
-    let program = "explorer";
+    {
+        update::release_url(&version).ok_or("That is not a version of Lucent Raw.")?;
+        let current = app.package_info().version.to_string();
+        let path = tauri::async_runtime::spawn_blocking(move || -> Result<std::path::PathBuf, String> {
+            let u = update::check(&current)?;
+            if u.latest.as_deref() != Some(version.as_str()) {
+                return Err("That version is no longer the newest one. Check again.".into());
+            }
+            let inst = u.installer.ok_or("This release has no installer that can be checked, so use the download page.")?;
+            update::download_installer(&current, &inst)
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+        std::process::Command::new(&path).spawn().map_err(|e| format!("The installer could not be started: {e}"))?;
+        let handle = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(800));
+            handle.exit(0);
+        });
+        Ok(())
+    }
+}
+
+/// How much of the installer has been downloaded: [downloaded, total] in bytes (total is 0 until the download starts).
+#[tauri::command]
+fn update_progress() -> [u64; 2] {
+    [update::DOWNLOADED.load(std::sync::atomic::Ordering::Relaxed), update::TOTAL.load(std::sync::atomic::Ordering::Relaxed)]
+}
+
+fn open_in_browser(url: &str) -> Result<(), String> {
+    // Windows: the URL handler, because Explorer opens a folder window instead when the address has & or % in it (the PayPal one does)
+    #[cfg(target_os = "windows")]
+    let mut cmd = {
+        let mut c = std::process::Command::new("rundll32");
+        c.arg("url.dll,FileProtocolHandler").arg(url);
+        c
+    };
     #[cfg(target_os = "macos")]
-    let program = "open";
+    let mut cmd = {
+        let mut c = std::process::Command::new("open");
+        c.arg(url);
+        c
+    };
     #[cfg(all(unix, not(target_os = "macos")))]
-    let program = "xdg-open";
-    std::process::Command::new(program).arg(url).spawn().map(|_| ()).map_err(|e| format!("The page could not be opened: {e}"))
+    let mut cmd = {
+        let mut c = std::process::Command::new("xdg-open");
+        c.arg(url);
+        c
+    };
+    cmd.spawn().map(|_| ()).map_err(|e| format!("The page could not be opened: {e}"))
 }
 
 /// The donation page for the "Buy the developer a coffee" button, or nothing when there is none.
@@ -2504,6 +2580,93 @@ fn metadata_set(state: tauri::State<'_, AppState>, photo_ids: Vec<i64>, patch: M
 #[tauri::command]
 fn develop_get(state: tauri::State<'_, AppState>, id: i64) -> Result<DevelopState, String> {
     state.with(|c| c.develop_get(id))
+}
+
+/// The lens profile for a photo, found from the camera and lens names written in its file. None when the database has no close match.
+#[tauri::command]
+fn lens_profile_find(state: tauri::State<'_, AppState>, id: i64) -> Result<Option<geometry::LensProfile>, String> {
+    let (make, model, lens, focal, aperture) = state.with(|c| c.photo_lens_facts(id))?;
+    Ok(lenscorr::find(make.as_deref(), model.as_deref(), lens.as_deref(), focal, aperture))
+}
+
+/// Lenses in the database that match some words, for when the lens in the file is not recognised. Narrowed to the lenses that fit the
+/// photo's camera when it is known.
+#[tauri::command]
+fn lens_profile_search(state: tauri::State<'_, AppState>, id: i64, query: String) -> Result<Vec<lenscorr::LensHit>, String> {
+    let (make, model, ..) = state.with(|c| c.photo_lens_facts(id))?;
+    Ok(lenscorr::search(&query.chars().take(80).collect::<String>(), make.as_deref().zip(model.as_deref()), 12))
+}
+
+/// The profile of one lens the person chose from the search, worked out for this photo.
+#[tauri::command]
+fn lens_profile_use(state: tauri::State<'_, AppState>, id: i64, name: String) -> Result<Option<geometry::LensProfile>, String> {
+    let (make, model, _, focal, aperture) = state.with(|c| c.photo_lens_facts(id))?;
+    Ok(lenscorr::profile_for(&name, make.as_deref().zip(model.as_deref()), focal, aperture))
+}
+
+/// A camera profile (DCP) as the list shows it.
+#[derive(Debug, Serialize)]
+struct DcpItem {
+    id: String,
+    label: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DcpList {
+    /// The profiles made for this photo's camera.
+    mine: Vec<DcpItem>,
+    /// How many other profiles are on this computer.
+    others: usize,
+}
+
+fn dcp_items(ids: Vec<String>) -> Vec<DcpItem> {
+    ids.into_iter().map(|id| DcpItem { label: dcp::label(&id), id }).collect()
+}
+
+/// The camera profiles on this computer (the person's own and Adobe's, when they are here) that are for the photo's camera.
+#[tauri::command]
+fn dcp_list(state: tauri::State<'_, AppState>, id: i64) -> Result<DcpList, String> {
+    let (make, model, ..) = state.with(|c| c.photo_lens_facts(id))?;
+    let (mine, others) = dcp::list_for(make.as_deref(), model.as_deref());
+    Ok(DcpList { mine: dcp_items(mine), others })
+}
+
+/// Camera profiles whose names have all the words typed.
+#[tauri::command]
+fn dcp_search(query: String) -> Vec<DcpItem> {
+    dcp_items(dcp::search(&query.chars().take(80).collect::<String>(), 24))
+}
+
+/// Take a .dcp file the person chose into the program's folder of profiles. Returns the profile's id.
+#[tauri::command]
+fn dcp_import(path: String) -> Result<DcpItem, String> {
+    let id = dcp::import(std::path::Path::new(&path))?;
+    Ok(DcpItem { label: dcp::label(&id), id })
+}
+
+/// Stop the enlarging an export is doing (and the rest of that export).
+#[tauri::command]
+fn enlarge_cancel() {
+    upscale::cancel(true);
+}
+
+/// Keep a watermark image in the program's own folder, so it works after the original is moved or deleted. Returns the stored path.
+#[tauri::command]
+fn watermark_import(path: String) -> Result<String, String> {
+    watermarks::import(Path::new(&path))
+}
+
+/// The watermark images kept so far, newest first.
+#[tauri::command]
+fn watermark_list() -> Vec<String> {
+    watermarks::list()
+}
+
+/// Take a kept watermark away.
+#[tauri::command]
+fn watermark_remove(path: String) -> Result<(), String> {
+    watermarks::remove(&path)
 }
 
 #[tauri::command]
@@ -3007,6 +3170,15 @@ fn serve_render(state: &AppState, id: i64, query: Option<&str>) -> tauri::http::
         }
     };
     let started = std::time::Instant::now();
+    let proxy = if recipe.detail.ai_denoise > 0.0 {
+        let iso = state.with(|c| c.photo_iso(id)).ok().flatten().map(|i| i as f32).unwrap_or(800.0);
+        match denoise::applied(&format!("id{id}"), &proxy, iso, recipe.detail.ai_denoise / 100.0) {
+            Ok(p) => Arc::new(p),
+            Err(_) => return fail(500),
+        }
+    } else {
+        proxy
+    };
     let mut out = develop::render(&proxy, &recipe);
     // soft proofing: the picture as the chosen profile would reproduce it
     if param("proof=").is_some() {
@@ -3150,6 +3322,8 @@ pub fn run() {
                 }
                 _ => {
                     let d = app.path().app_data_dir()?;
+                    dcp::set_user_dir(d.join("dcp-profiles"));
+                    watermarks::set_dir(d.join("watermarks"));
                     (d.join("catalog"), d.join(catalogs::FILE_NAME), d.join("catalogs"))
                 }
             };
@@ -3224,6 +3398,18 @@ pub fn run() {
             update_open,
             donate_url,
             donate_open,
+            update_install,
+            update_progress,
+            lens_profile_find,
+            lens_profile_search,
+            lens_profile_use,
+            dcp_list,
+            dcp_search,
+            dcp_import,
+            enlarge_cancel,
+            watermark_import,
+            watermark_list,
+            watermark_remove,
             card_url,
             card_open,
             folder_sync_run,

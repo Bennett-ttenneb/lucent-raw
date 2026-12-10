@@ -103,11 +103,13 @@ pub struct Detail {
     pub nr_luma_contrast: f32,
     /// 0..100, how wide an area the colour noise reduction smooths over (50 is the plain setting)
     pub nr_colour_smooth: f32,
+    /// 0..100, how much of the AI denoise result is used (0 is off); the model runs on the photo before any other edit
+    pub ai_denoise: f32,
 }
 
 impl Default for Detail {
     fn default() -> Self {
-        Detail { sharp_amount: 0.0, sharp_radius: 1.0, sharp_masking: 0.0, nr_luma: 0.0, nr_colour: 0.0, sharp_detail: 0.0, nr_luma_detail: 50.0, nr_luma_contrast: 0.0, nr_colour_smooth: 50.0 }
+        Detail { sharp_amount: 0.0, sharp_radius: 1.0, sharp_masking: 0.0, nr_luma: 0.0, nr_colour: 0.0, sharp_detail: 0.0, nr_luma_detail: 50.0, nr_luma_contrast: 0.0, nr_colour_smooth: 50.0, ai_denoise: 0.0 }
     }
 }
 
@@ -124,6 +126,7 @@ impl Detail {
             nr_luma_detail: c(self.nr_luma_detail, 0.0, 100.0, 50.0),
             nr_luma_contrast: c(self.nr_luma_contrast, 0.0, 100.0, 0.0),
             nr_colour_smooth: c(self.nr_colour_smooth, 0.0, 100.0, 50.0),
+            ai_denoise: c(self.ai_denoise, 0.0, 100.0, 0.0),
         }
     }
     pub fn is_off(&self) -> bool {
@@ -497,7 +500,7 @@ impl Recipe {
             },
         };
         Recipe {
-            profile: if profile_look(&self.profile).is_some() { self.profile.clone() } else { String::new() },
+            profile: if profile_look(&self.profile).is_some() || crate::dcp::is_id(&self.profile) { self.profile.clone() } else { String::new() },
             profile_amount: if self.profile_amount.is_finite() { self.profile_amount.clamp(0.0, 200.0) } else { 100.0 },
             temperature: c(self.temperature, -100.0, 100.0),
             tint: c(self.tint, -100.0, 100.0),
@@ -556,7 +559,7 @@ impl Recipe {
 
     /// A profile other than the plain one is in use (at an amount that does something).
     pub fn has_profile(&self) -> bool {
-        profile_look(&self.profile).is_some() && self.profile_amount.abs() > 1e-4
+        (profile_look(&self.profile).is_some() || crate::dcp::is_id(&self.profile)) && self.profile_amount.abs() > 1e-4
     }
 
     pub fn has_masks(&self) -> bool {
@@ -932,6 +935,8 @@ pub fn apply_tone(img: &RgbImage, recipe: &Recipe) -> RgbImage {
     let sat = 1.0 + r.saturation / 100.0;
     let vib = r.vibrance / 100.0;
     let profile = if r.has_profile() { profile_look(&r.profile).map(|p| (p, r.profile_amount / 100.0)) } else { None };
+    // a camera profile from a DCP file: its look is put on the light before the curves and sliders
+    let camera_look = if r.has_profile() { crate::dcp::get(&r.profile).map(|d| (d, r.profile_amount / 100.0)) } else { None };
 
     let (w, h) = (img.width() as usize, img.height() as usize);
     let src = img.as_raw();
@@ -940,6 +945,9 @@ pub fn apply_tone(img: &RgbImage, recipe: &Recipe) -> RgbImage {
         let from = y0 * w * 3;
         for (sp, dp) in src[from..from + band.len()].chunks_exact(3).zip(band.chunks_exact_mut(3)) {
             let mut l = [lin[sp[0] as usize] * gr * ev, lin[sp[1] as usize] * gg * ev, lin[sp[2] as usize] * gb * ev];
+            if let Some((d, amount)) = &camera_look {
+                l = d.apply(l, *amount);
+            }
             if let Some(m) = &calib {
                 // how the camera's primaries are rendered: a matrix on the linear light, and the tint in the shadows
                 let n = [m[0][0] * l[0] + m[0][1] * l[1] + m[0][2] * l[2], m[1][0] * l[0] + m[1][1] * l[1] + m[1][2] * l[2], m[2][0] * l[0] + m[2][1] * l[1] + m[2][2] * l[2]];

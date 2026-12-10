@@ -641,6 +641,29 @@ export interface CropRect {
   h: number
 }
 
+/** A camera profile from a DCP file: the id a recipe keeps ("dcp:" and the file's name) and the name to show. */
+export interface DcpItem {
+  id: string
+  label: string
+}
+
+/** The lens profile numbers for one photo (see lenscorr.rs and geometry.rs). */
+export interface LensProfile {
+  name: string
+  crop: number
+  calCrop: number
+  calAspect: number
+  distModel: number
+  dist: number[]
+  tcaModel: number
+  tca: number[]
+  hasVig: boolean
+  vig: number[]
+  distortion: boolean
+  fringes: boolean
+  vignetting: boolean
+}
+
 export interface Recipe {
   /** the look the photo starts from before the sliders: '' (plain), 'vivid', 'landscape', 'portrait', 'neutral', 'flat' or 'monochrome' */
   profile: string
@@ -682,7 +705,7 @@ export interface Recipe {
   /** Colour mixer: eight bands, each a change from -100 to 100. */
   hsl: { hue: number[]; sat: number[]; lum: number[] }
   /** Sharpening and noise reduction. Radius is in pixels of a 2048 px wide picture. */
-  detail: { sharpAmount: number; sharpRadius: number; sharpMasking: number; nrLuma: number; nrColour: number; sharpDetail: number; nrLumaDetail: number; nrLumaContrast: number; nrColourSmooth: number }
+  detail: { sharpAmount: number; sharpRadius: number; sharpMasking: number; nrLuma: number; nrColour: number; sharpDetail: number; nrLumaDetail: number; nrLumaContrast: number; nrColourSmooth: number; aiDenoise: number }
   /** Vignette and grain. */
   effects: { vignetteAmount: number; vignetteMidpoint: number; vignetteFeather: number; vignetteRoundness: number; grainAmount: number; grainSize: number; grainRoughness: number }
   /** Local adjustments, each limited to a shape. */
@@ -695,6 +718,8 @@ export interface Recipe {
   portraits: Portrait[]
   /** Lens corrections and transform, applied before the crop. */
   geometry: {
+    /** The numbers for the photo's own lens, from the lens database; null when none is in use. */
+    profile: LensProfile | null
     distortion: number
     caRed: number
     caBlue: number
@@ -737,13 +762,13 @@ export const DEFAULT_RECIPE: Recipe = {
   grading: { shadows: { hue: 0, sat: 0, lum: 0 }, midtones: { hue: 0, sat: 0, lum: 0 }, highlights: { hue: 0, sat: 0, lum: 0 }, global: { hue: 0, sat: 0, lum: 0 }, blending: 50, balance: 0 },
   calibration: { shadowsTint: 0, redHue: 0, redSat: 0, greenHue: 0, greenSat: 0, blueHue: 0, blueSat: 0 },
   hsl: { hue: [0, 0, 0, 0, 0, 0, 0, 0], sat: [0, 0, 0, 0, 0, 0, 0, 0], lum: [0, 0, 0, 0, 0, 0, 0, 0] },
-  detail: { sharpAmount: 0, sharpRadius: 1, sharpMasking: 0, nrLuma: 0, nrColour: 0, sharpDetail: 0, nrLumaDetail: 50, nrLumaContrast: 0, nrColourSmooth: 50 },
+  detail: { sharpAmount: 0, sharpRadius: 1, sharpMasking: 0, nrLuma: 0, nrColour: 0, sharpDetail: 0, nrLumaDetail: 50, nrLumaContrast: 0, nrColourSmooth: 50, aiDenoise: 0 },
   effects: { vignetteAmount: 0, vignetteMidpoint: 50, vignetteFeather: 50, vignetteRoundness: 50, grainAmount: 0, grainSize: 25, grainRoughness: 50 },
   masks: [],
   spots: [],
   redEyes: [],
   portraits: [],
-  geometry: { distortion: 0, caRed: 0, caBlue: 0, vertical: 0, horizontal: 0, rotate: 0, aspect: 0, scale: 100, xOffset: 0, yOffset: 0, constrain: true, quarterTurns: 0, mirror: false },
+  geometry: { profile: null, distortion: 0, caRed: 0, caBlue: 0, vertical: 0, horizontal: 0, rotate: 0, aspect: 0, scale: 100, xOffset: 0, yOffset: 0, constrain: true, quarterTurns: 0, mirror: false },
   crop: { aspect: 'original', angle: 0, rect: null },
 }
 
@@ -978,7 +1003,25 @@ export interface Api {
   /** The version of this copy, as the installer names it. */
   appVersion(): Promise<string>
   /** Ask GitHub whether a newer version has been published. `latest` is set only when there is one. */
-  updateCheck(): Promise<{ current: string; latest: string | null; url: string | null }>
+  updateCheck(): Promise<{ current: string; latest: string | null; url: string | null; installer: { name: string; size: number } | null }>
+  /** "Update now": download that release's installer (checked against GitHub's checksum), start it and close the program. Windows only. */
+  updateInstall(version: string): Promise<void>
+  /** How much of the installer has come down: [bytes so far, bytes in all]. */
+  updateProgress(): Promise<[number, number]>
+  /** Camera profiles (DCP files) on this computer made for the photo's camera, and how many others there are. */
+  dcpList(id: number): Promise<{ mine: DcpItem[]; others: number }>
+  /** Camera profiles whose names have all the words typed. */
+  dcpSearch(query: string): Promise<DcpItem[]>
+  /** Let the person choose a .dcp file and take it into the program's folder of profiles; null when they cancel. */
+  dcpChoose(): Promise<DcpItem | null>
+  /** Stop the AI enlarging an export is doing; the rest of that export is not made. */
+  enlargeCancel(): Promise<void>
+  /** The lens profile for a photo, from the camera and lens names in its file (null when there is no close match). */
+  lensProfileFind(id: number): Promise<LensProfile | null>
+  /** Lenses in the database that match some words (those that fit the photo's camera first). */
+  lensProfileSearch(id: number, query: string): Promise<{ name: string; score: number }[]>
+  /** The profile of one lens from the search, worked out for this photo. */
+  lensProfileUse(id: number, name: string): Promise<LensProfile | null>
   /** Show the page of that release in the web browser. */
   updateOpen(version: string): Promise<void>
   /** The page the "Buy the developer a coffee" button opens, or null when there is none. */
@@ -1061,6 +1104,11 @@ export interface Api {
   enlargePreview(id: number, recipe: Recipe, method: EnlargeMethod): Promise<{ before: string; after: string }>
   /** Ask for an image file (for a watermark); null when the person cancels. */
   pickImage(title: string): Promise<string | null>
+  /** Keep a watermark image in the program's own folder; returns the path of the kept copy. */
+  watermarkImport(path: string): Promise<string>
+  /** The kept watermark images, newest first. */
+  watermarkList(): Promise<string[]>
+  watermarkRemove(path: string): Promise<void>
   photoIds(q: Omit<Query, 'offset' | 'limit'>): Promise<number[]>
   photoRemove(ids: number[]): Promise<number>
   /** The files (photos and their sidecars) that deleting these photos from the disk would move to the Recycle Bin. */

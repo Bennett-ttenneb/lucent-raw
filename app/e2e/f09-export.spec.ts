@@ -223,13 +223,21 @@ test.describe('F09 export: formats, presets, watermark and border', () => {
     await dlg.getByRole('radio', { name: 'Logo image' }).check()
     await expect(dlg.getByRole('alert').filter({ hasText: 'Choose the image' })).toBeVisible()
     await expect(dlg.getByRole('button', { name: 'Export', exact: true })).toBeDisabled()
-    await dlg.getByRole('button', { name: 'Choose image…' }).click()
-    await expect(dlg.getByText('C:/Demo/logo.png')).toBeVisible()
+    // an image kept earlier is offered
+    await expect(dlg.getByRole('combobox', { name: 'Watermarks kept in the program' })).toBeVisible()
+    await dlg.getByRole('button', { name: 'Choose a new image…' }).click()
+    // the chosen image is copied into the program's folder and that copy is the one used
+    await expect(dlg.locator('.path', { hasText: 'logo.png' })).toBeVisible()
     await expect(dlg.getByRole('button', { name: 'Export', exact: true })).toBeEnabled()
     await dlg.getByRole('button', { name: 'Export', exact: true }).click()
     await expect(dlg.getByText(/Wrote 1 file/)).toBeVisible()
     const sent = await page.evaluate(() => (globalThis as { __exports?: { settings: Record<string, any> }[] }).__exports!.at(-1)!.settings)
-    expect(sent.watermark).toMatchObject({ kind: 'image', imagePath: 'C:/Demo/logo.png' })
+    expect(sent.watermark).toMatchObject({ kind: 'image', imagePath: 'C:/AppData/watermarks/logo.png' })
+    // choosing a kept one, and forgetting it
+    await dlg.getByRole('combobox', { name: 'Watermarks kept in the program' }).selectOption({ label: 'Old logo.png' })
+    await expect(dlg.locator('.path', { hasText: 'Old logo.png' })).toBeVisible()
+    await dlg.getByRole('button', { name: 'Forget this one' }).click()
+    await expect(dlg.getByRole('combobox', { name: 'Watermarks kept in the program' }).getByRole('option', { name: 'Old logo.png' })).toHaveCount(0)
   })
 
   test('F09-X6 a border with the camera settings under the photo: which ones, and a line of your own', async ({ page }) => {

@@ -10,7 +10,20 @@ Thank you for trying Lucent Raw. This is an early version (0.1). It is a RAW pho
 - **It is free.** There is no trial and no licence key.
 - **Back up the catalog before updating**: Catalogs window > Automatic backups. The program does this by itself once a day and before any catalog upgrade.
 
-## New in this build (Beta 5)
+## New in this build (Beta 6)
+
+- **Update box.** When a newer version is out, a box in the middle of the window offers **Update now** (downloads the installer, checks it, and starts it) or **Skip this update**. One-click update works on Windows; on Linux the box links to the download.
+- **Smoother panning at 100%.** Dragging a photo zoomed to 1:1 was slow after edits; it now renders a larger area at once and moves freely.
+- **Lens corrections from a database.** In Develop > Lens corrections, **Use the lens profile** finds your lens (1,579 lenses, 1,062 cameras, from the Lensfun project, CC BY-SA 3.0) from the camera and lens names in the file and corrects distortion, colour fringes and dark corners. I tested it on made-up pictures only, not yet on real lens photos: please try it and tell me if a lens is wrong or the correction looks off.
+- **Camera profiles from DCP files.** Basic > Browse profiles now lists camera profiles (.dcp) made for your camera, with a search and **Open a .dcp file…**. The program ships none; it reads the ones other programs keep on your computer or ones you choose. I compared it on one Canon RAW only, and it is not matched to Lightroom's own render, so some colours may differ.
+- **AI Denoise inside Develop.** A new **AI Denoise** slider in Detail > Noise reduction. The first pass takes a few seconds (up to about half a minute at 1:1 or in an export of a large photo), then the slider only blends. I have not tried it on many real high-ISO photos: please tell me how it looks.
+- **Watermarks are kept in the program.** The logo you choose in Export is copied into the program's own folder, so it keeps working if you move or delete the original; **Use one kept earlier** brings back an older one and **Forget this one** removes it.
+- **Buy the developer a coffee** opens the PayPal page in your browser (it was opening a folder window on Windows). Please check it.
+- **Single keys in Develop:** **Q** spot removal, **M** linear gradient mask, **K** brush mask, **O** mask overlay (all can be changed in Preferences).
+- **Cancel** for a long AI enlarge in Export (not tested by hand).
+- Not in this build: 16-bit export.
+
+## Before that (Beta 5)
 
 - **Pay by card.** Next to "Buy the developer a coffee" (PayPal) there is now a **Pay by card** button, for people who have no PayPal. It opens a payment page in your web browser where you choose an amount (R20, R50, R100, R200 or your own, R10 to R5000) and pay by card through PayFast. You pay in rand; international cards work and your bank converts the amount. The program sends nothing, card details go only to PayFast, and giving is optional and buys nothing. Please try a small payment and tell me if anything fails.
 - **Hide and resize the panels, like Lightroom.** **F7** hides or shows the left panel, **F8** the right panel, **F6** the filmstrip and **F5** the module bar (also in the View menu, which can hide every panel at once). A small tab at each window edge hides or shows its side panel. Drag the edge between a side panel and the picture to make the panel wider or narrower (200 to 520 pixels); double-click the edge, or press Home while it is selected, to put it back, and the arrow keys step it. The program remembers what you chose. Lightroom's Tab key is not used, because Tab moves between buttons for people who use the keyboard. Please try it in Library, Develop and Retouch and tell me if anything is cut off.

@@ -98,12 +98,13 @@ export function applyGroups(base: Recipe, source: Recipe, groups: readonly strin
         out.detail.nrLumaDetail = from.detail.nrLumaDetail
         out.detail.nrLumaContrast = from.detail.nrLumaContrast
         out.detail.nrColourSmooth = from.detail.nrColourSmooth
+        out.detail.aiDenoise = from.detail.aiDenoise
         break
       case 'effects':
         out.effects = from.effects
         break
       case 'geometry':
-        out.geometry = from.geometry
+        out.geometry = { ...from.geometry, profile: out.geometry.profile ?? null } // a lens profile belongs to the photo's own lens
         break
       case 'crop':
         out.crop = from.crop

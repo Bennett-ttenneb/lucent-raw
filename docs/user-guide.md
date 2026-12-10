@@ -198,7 +198,7 @@ Select a photo and press **D**, or click the **Develop** tab. The photo appears 
 - **Colour mixer**: change the hue, saturation and brightness of each colour on its own (for example, make blues deeper without touching skin).
 - **Detail**: **Sharpening** (amount, radius, and edge masking so smooth areas stay smooth) and **noise reduction** (for brightness noise and colour noise).
 - **Effects**: **vignette** (darken or lighten the corners) and **grain**.
-- **Lens corrections**: straighten the distortion some lenses cause.
+- **Lens corrections**: press **Use the lens profile** and the program finds your lens in a database of about 1,600 lenses, from the camera and lens names the photo carries. It then straightens its distortion, removes its colour fringes and lifts its dark corners with numbers measured for that lens at the focal length and aperture of the photo. Each of the three can be switched off. If your lens is not recognised, search for it by name. The sliders under it add to the profile, and **Reset** puts everything back.
 - **Transform**: correct leaning buildings, rotate and flip.
 - **Crop**: press **C** to put a frame on the photo. Drag it, drag the corner points, choose a shape (the ratios for prints and screens, or free), tilt it with the angle slider. A grid helps you compose (rule of thirds, golden ratio, diagonals, or a fine grid; you can choose which in Preferences). Press **Esc** or **Enter** when you are done. **Zoom in just enough** removes an empty corner left by a tilt.
 - **Enlarge**: see "Enlarging" below.
@@ -473,7 +473,9 @@ The single letters (D, G, E, P, X, U, B, L, J, C, Z) can be changed in Preferenc
 
 **Catalogs:** File > Catalogs has *Share photos between catalogs*: export the selected photos as a catalog of their own, or add the photos of another catalog to this one (a backup is made first; nothing is doubled). Preferences > Watched folder imports photos as they arrive in a folder; with the tick for showing each new photo big, it also works as a simple tethered view when the camera's own program saves into that folder.
 
-**Develop:** each panel has an *eye* that switches its settings off for viewing. *Profiles* (Basic panel > Browse profiles) are looks the photo starts from. The toolbar (or Y) shows the picture alone, side by side with the original, or split. *Soft proofing* (the panel at the bottom of the right-hand column, S to show) previews the picture for a printer's colour profile. *Masks* have + Near, + Far (a depth range) and + Object (click an object), a *Lens blur* slider, and the Presets panel has adaptive presets that find the sky, subject or background first. Retouch has *Find dust* and *Find eyes*. The crop guides include triangles.
+**Develop:** each panel has an *eye* that switches its settings off for viewing. *Profiles* (Basic panel > Browse profiles) are looks the photo starts from. Under the program's own looks the window lists **camera profiles**: DCP files made for your camera (the program has none of its own; it finds the ones Adobe's programs keep on this computer, and **Open a .dcp file** adds any other). They give the colour look and tone of the camera maker or of Adobe; the Profile amount slider blends it in. The toolbar (or Y) shows the picture alone, side by side with the original, or split. *Soft proofing* (the panel at the bottom of the right-hand column, S to show) previews the picture for a printer's colour profile. *Masks* have + Near, + Far (a depth range) and + Object (click an object), a *Lens blur* slider, and the Presets panel has adaptive presets that find the sky, subject or background first. Retouch has *Find dust* and *Find eyes*. The crop guides include triangles.
+
+**Develop > Detail > Noise reduction > AI Denoise** is a slider that cleans the photo with a model running on this computer (first time a few seconds, longer at 1:1 or in an export of a large photo). **Watermark images** you choose in Export are copied into the program's own folder, so they keep working if you move or delete the original; "Use one kept earlier" brings back any you used before, and "Forget this one" removes it.
 
 **Photo menu:** *AI Denoise* makes a cleaner copy of the open photo; *Merge to HDR* and *Merge to panorama* join selected photos into a new picture. These make a new JPEG beside the first photo, add it to the catalog and leave the originals alone.
 
@@ -490,12 +492,12 @@ Lucent Raw is not yet a complete replacement for a large professional photo cata
 - Map, Slideshow and Web modules: these were left out on purpose.
 - Controlling a camera's shutter from the program (tethered shooting: a watched folder covers what the camera's own program saves), and Content Credentials.
 - Panorama merging that bends the pictures (the one here only shifts and blends), and ghost removal in HDR.
-- Another company's camera profiles and preset formats.
+- Camera profiles that come with the program (it reads DCP files you already have) and other companies' preset formats.
 - A choice of languages (English only) and dragging panels into a new order (solo mode and open all or close all are there).
 - Spreads, covers and printer colour in the Book.
 - 1:1 previews.
 - Closed-eye detection in Cull; AVIF, DNG or 16-bit export.
-- Camera colour profiles, and a working colour space wider than sRGB.
+- A working colour space wider than sRGB.
 - Tried on real photos (Canon EOS 600D, RAW): AI denoise, depth, subject, object, near, far and sky masks, face and eye finding, Copy as DNG, Compare, Survey, Book and Print. Find dust is stricter now but can still mark real detail on busy photos, so check every spot it adds. Not tried on real hardware: printers, a second screen, a tethered camera, merges to HDR or panorama. Please tell me what looks wrong.
 - Automatic checking of the catalog (backups are automatic; the check for problems is still a button).
 - Editing the full list of professional metadata fields, and location.

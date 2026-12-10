@@ -1002,6 +1002,12 @@ impl Catalog {
         self.folder_parts(id)
     }
 
+    /// What the lens-profile search needs from a photo: camera make and model, lens, focal length and aperture.
+    pub fn photo_lens_facts(&self, id: i64) -> Result<(Option<String>, Option<String>, Option<String>, Option<f64>, Option<f64>), String> {
+        let row = self.conn.query_row("select make, model, lens, focal_mm, aperture from exif where photo_id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))).optional().map_err(|e| e.to_string())?;
+        Ok(row.unwrap_or((None, None, None, None, None)))
+    }
+
     /// The ISO a photo was taken at, when it is known.
     pub fn photo_iso(&self, id: i64) -> Result<Option<i64>, String> {
         Ok(self.conn.query_row("select iso from exif where photo_id = ?1", [id], |r| r.get::<_, Option<i64>>(0)).optional().map_err(|e| e.to_string())?.flatten())

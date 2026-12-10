@@ -2,7 +2,10 @@ import { useEffect, useState } from 'react'
 import { create } from 'zustand'
 import { api } from '../lib/api'
 import { usePrefs } from '../lib/prefs'
-import { versionName } from '../lib/format'
+import { bytesText, versionName } from '../lib/format'
+import { Dialog } from './Primitives'
+
+const SKIP_KEY = 'lucent.skippedUpdate'
 
 /** What is known about a newer version: asked of GitHub at most once at start (when that is switched on) and on "Check now". */
 export const useUpdate = create<{
@@ -10,14 +13,43 @@ export const useUpdate = create<{
   version: string | null
   /** the newer version, when there is one */
   latest: string | null
+  /** its installer, when it can be downloaded and checked from inside the program */
+  installer: { name: string; size: number } | null
+  /** the version the person chose to skip, kept between runs */
+  skipped: string | null
+  /** whether the centred "update" box is showing */
+  announce: boolean
+  skip(): void
+  later(): void
+  showBox(): void
   /** what the last check said, in words, for Preferences */
   note: string | null
   checking: boolean
   loadVersion(): Promise<void>
-  check(): Promise<void>
+  check(atStart?: boolean): Promise<void>
 }>((set, get) => ({
   version: null,
   latest: null,
+  installer: null,
+  skipped: (() => {
+    try {
+      return localStorage.getItem(SKIP_KEY)
+    } catch {
+      return null
+    }
+  })(),
+  announce: false,
+  skip() {
+    const v = get().latest
+    try {
+      if (v) localStorage.setItem(SKIP_KEY, v)
+    } catch {
+      /* just not kept */
+    }
+    set({ skipped: v, announce: false })
+  },
+  later: () => set({ announce: false }),
+  showBox: () => set({ announce: true, skipped: null }),
   note: null,
   checking: false,
   async loadVersion() {
@@ -28,12 +60,12 @@ export const useUpdate = create<{
       /* the version just is not shown */
     }
   },
-  async check() {
+  async check(atStart = false) {
     if (get().checking) return
     set({ checking: true, note: null })
     try {
       const u = await api().updateCheck()
-      set({ version: u.current, latest: u.latest, note: u.latest ? `${versionName(u.latest)} is available.` : 'You have the newest version.' })
+      set({ version: u.current, latest: u.latest, installer: u.installer, announce: atStart && !!u.latest && u.latest !== get().skipped, note: u.latest ? `${versionName(u.latest)} is available.` : 'You have the newest version.' })
     } catch (e) {
       set({ note: (e as Error).message || String(e) })
     } finally {
@@ -74,17 +106,73 @@ export function DonateButton({ small = false }: { small?: boolean }) {
   )
 }
 
+/**
+ * The box in the middle of the window that offers a newer version at start: Update now (downloads the installer, checks it against
+ * GitHub's checksum, starts it and closes the program) or Skip this update (not offered again until a still newer one is published).
+ * Escape or closing it asks again next time. Where the program cannot update itself (Linux), it opens the release page instead.
+ */
+export function UpdatePrompt() {
+  const { latest, installer, announce, version } = useUpdate()
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const [got, setGot] = useState<[number, number]>([0, 0])
+  useEffect(() => {
+    if (!busy) return
+    const t = setInterval(() => void api().updateProgress().then(setGot).catch(() => undefined), 500)
+    return () => clearInterval(t)
+  }, [busy])
+  if (!latest) return null
+  const install = async () => {
+    setErr(null)
+    setBusy(true)
+    try {
+      await api().updateInstall(latest) // the program closes itself once the installer has started
+    } catch (e) {
+      setErr((e as Error).message || String(e))
+      setBusy(false)
+    }
+  }
+  return (
+    <Dialog open={announce} onClose={() => useUpdate.getState().later()} title={`${versionName(latest)} is ready`} busy={busy}>
+      <p>
+        A newer version of Lucent Raw is available{version ? ` (you have ${versionName(version)})` : ''}.
+        {installer ? ' Update now downloads it from GitHub, checks it, and starts the installer; Lucent Raw closes so it can be replaced. Your photos and catalog are not touched.' : ' Update now opens its download page.'}
+      </p>
+      {busy && (
+        <p role="status">
+          {got[1] > 0 ? `Downloading… ${bytesText(got[0])} of ${bytesText(got[1])}` : 'Starting the download…'}
+          <progress max={got[1] || 1} value={got[0]} style={{ display: 'block', width: '100%', marginTop: 8 }} />
+        </p>
+      )}
+      {err && <p className="err" role="alert">{err} You can still use the download page.</p>}
+      <div className="row" style={{ justifyContent: 'flex-end', marginTop: 16 }}>
+        {err && (
+          <button type="button" className="btn" onClick={() => void api().updateOpen(latest)}>
+            Open the download page
+          </button>
+        )}
+        <button type="button" className="btn" disabled={busy} onClick={() => useUpdate.getState().skip()}>
+          Skip this update
+        </button>
+        <button type="button" className="btn accent" disabled={busy} autoFocus onClick={() => (installer ? void install() : (void api().updateOpen(latest), useUpdate.getState().later()))}>
+          Update now
+        </button>
+      </div>
+    </Dialog>
+  )
+}
+
 /** A small button in the header when a newer version has been published. It opens that release's page in the web browser. */
 export function UpdateChip() {
   const latest = useUpdate((s) => s.latest)
   useEffect(() => {
     void useUpdate.getState().loadVersion()
     // once at start, and only if the person has left it switched on
-    if (usePrefs.getState().checkUpdates) void useUpdate.getState().check()
+    if (usePrefs.getState().checkUpdates) void useUpdate.getState().check(true)
   }, [])
   if (!latest) return null
   return (
-    <button type="button" className="btn sm licence-chip" data-state="trial" onClick={() => void api().updateOpen(latest)} title="A newer version is on GitHub. This opens its page in your web browser; nothing is installed by itself.">
+    <button type="button" className="btn sm licence-chip" data-state="trial" onClick={() => useUpdate.getState().showBox()} title="A newer version is on GitHub. Click to update now or skip it.">
       {versionName(latest)} is available
     </button>
   )

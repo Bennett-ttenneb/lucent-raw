@@ -32,6 +32,7 @@ import { panelKey, showNumbers } from './lib/panels'
 import { usePrefs } from './lib/prefs'
 import { useProof } from './lib/proof'
 import { PanelEdges } from './components/PanelEdges'
+import { UpdatePrompt } from './components/Update'
 import { startSecondSync } from './lib/second'
 import { libraryRedo, libraryUndo, useStore, type ModuleId } from './lib/store'
 
@@ -155,6 +156,25 @@ function useShortcuts() {
           e.preventDefault()
           const p = useProof.getState()
           return p.name ? p.setOn(!p.on) : s.say('Choose a colour profile in the Soft proofing panel first.', true)
+        }
+        const plain = !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey
+        const lower = e.key.toLowerCase()
+        if (plain && lower === keyFor('spot')) {
+          e.preventDefault()
+          useStore.setState({ module: 'retouch' })
+          return d.setSpotTool(!d.spotTool)
+        }
+        if (plain && lower === keyFor('gradient')) {
+          e.preventDefault()
+          return void d.addMask('linear')
+        }
+        if (plain && lower === keyFor('brushMask')) {
+          e.preventDefault()
+          return void d.addMask('brush')
+        }
+        if (plain && lower === keyFor('overlay') && d.selectedMask) {
+          e.preventDefault()
+          return d.toggleShowMask()
         }
         if (e.key.toLowerCase() === keyFor('zoom') && !e.ctrlKey && !e.metaKey && !e.altKey) {
           e.preventDefault()
@@ -324,6 +344,7 @@ export default function App() {
       <MergeHdrDialog />
       <CatalogsDialog />
       <MissingDialog />
+      <UpdatePrompt />
       <SidecarsDialog />
       <PreferencesDialog />
       <SmartDialog />

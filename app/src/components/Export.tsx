@@ -35,6 +35,9 @@ const CAPTION_FIELDS: { key: 'camera' | 'lens' | 'focal' | 'aperture' | 'shutter
   { key: 'date', label: 'Date' },
 ]
 
+/** A kept watermark's name for the list: the file name without the number the program added to it. */
+const keptName = (p: string) => (p.split(/[\\/]/).pop() ?? p).replace(/-[0-9a-f]{8}(?=\.\w+$)/, '')
+
 export function ExportDialog() {
   const open = useStore((s) => s.exportOpen)
   const close = () => useStore.setState({ exportOpen: false })
@@ -57,6 +60,11 @@ export function ExportDialog() {
   const [preview, setPreview] = useState<{ url: string | null; busy: boolean; error: string | null }>({ url: null, busy: false, error: null })
 
   const set = (patch: Partial<ExportSettings>) => setSettings((s) => ({ ...s, ...patch }))
+  const [kept, setKept] = useState<string[]>([])
+  const [keptProblem, setKeptProblem] = useState<string | null>(null)
+  useEffect(() => {
+    void api().watermarkList().then(setKept).catch(() => undefined)
+  }, [])
   const setMark = (patch: Partial<ExportSettings['watermark']>) => setSettings((s) => ({ ...s, watermark: { ...s.watermark, ...patch } }))
   const setBorder = (patch: Partial<ExportSettings['border']>) => setSettings((s) => ({ ...s, border: { ...s.border, ...patch } }))
   const setCaption = (patch: Partial<ExportCaption>) => setSettings((s) => ({ ...s, border: { ...s.border, caption: { ...s.border.caption, ...patch } } }))
@@ -485,14 +493,49 @@ export function ExportDialog() {
                   className="btn"
                   onClick={async () => {
                     const p = await api().pickImage('Choose the logo to put on your photos')
-                    if (p) setMark({ imagePath: p })
+                    if (!p) return
+                    try {
+                      // a copy is kept in the program's folder, so the watermark still works if the original is moved or deleted
+                      const kept = await api().watermarkImport(p)
+                      setMark({ imagePath: kept })
+                      setKept(await api().watermarkList())
+                    } catch (e) {
+                      setKeptProblem(String(e))
+                    }
                   }}
                 >
-                  Choose image…
+                  Choose a new image…
                 </button>
+                {kept.length > 0 && (
+                  <select
+                    aria-label="Watermarks kept in the program"
+                    value={kept.includes(wm.imagePath) ? wm.imagePath : ''}
+                    onChange={(e) => e.target.value && setMark({ imagePath: e.target.value })}
+                  >
+                    <option value="">Use one kept earlier…</option>
+                    {kept.map((k) => (
+                      <option key={k} value={k}>
+                        {keptName(k)}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                {kept.includes(wm.imagePath) && (
+                  <button
+                    className="btn sm"
+                    onClick={async () => {
+                      await api().watermarkRemove(wm.imagePath)
+                      setMark({ imagePath: '' })
+                      setKept(await api().watermarkList())
+                    }}
+                  >
+                    Forget this one
+                  </button>
+                )}
                 <span className="path" title={wm.imagePath}>
-                  {wm.imagePath || 'Nothing chosen yet'}
+                  {wm.imagePath ? keptName(wm.imagePath) : 'Nothing chosen yet'}
                 </span>
+                {keptProblem && <span role="alert">{keptProblem}</span>}
               </div>
             )}
             {wm.kind !== 'none' && (
@@ -609,7 +652,10 @@ export function ExportDialog() {
           {busy && <ProgressBar done={progress.done} total={progress.total} label="Export progress" />}
           {busy && settings.enlarge === 'ai' && tiles && tiles.done < tiles.total && (
             <p className="hint" role="status">
-              Enlarging with AI: part {tiles.done} of {tiles.total} of this photo.
+              Enlarging with AI: part {tiles.done} of {tiles.total} of this photo.{' '}
+              <button type="button" className="btn sm" onClick={() => void api().enlargeCancel()}>
+                Cancel
+              </button>
             </p>
           )}
           {error && (

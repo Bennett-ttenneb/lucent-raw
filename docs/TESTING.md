@@ -24,10 +24,9 @@ Thank you for trying Lucent Raw. This is an early version (0.1). It is a RAW pho
 
 - No Map, Slideshow, Print or Web modules.
 - No auto-detect of duplicates, no stacks, no tethering, no cloud or mobile sync.
-- No camera profiles or lens-correction database; Adobe presets and profiles are not read.
-- AI Denoise is not built; "Enlarge" has a smooth and an AI method.
+- Camera colour profiles are read from DCP files you already have; none come with the program, and Adobe presets are not read. Lens profiles come from the Lensfun database.
+- AI Denoise and Enlarge (smooth or AI) are built, but AI Denoise has not been tried on many real high-ISO photos, so tell me how it looks.
 - The folder list is flat (no tree), and folders cannot be moved or renamed from inside the program.
-- Keyboard shortcuts cannot be changed.
 - Photos from a few cameras cannot be read (the program says so instead of guessing).
 
 ## When something goes wrong
