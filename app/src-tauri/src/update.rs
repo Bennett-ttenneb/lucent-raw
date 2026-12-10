@@ -14,6 +14,14 @@ pub const RELEASES_PAGE: &str = "https://github.com/Bennett-ttenneb/lucent-raw/r
 /// empty hides the button everywhere. It is a fixed address in the program, never one that anything can hand it.
 pub const DONATE_URL: &str = "https://www.paypal.com/donate/?business=bbotnicsindustries%40gmail.com&item_name=Lucent+Raw+%28buy+the+developer+a+coffee%29&no_recurring=0&currency_code=USD";
 
+/// The card-payment page for the same button, for people with no PayPal: a PayFast payment made from the developer's own payment page.
+/// Like DONATE_URL it is a fixed address in the program. Making it empty hides the "Pay by card" button.
+pub const CARD_URL: &str = "https://quotes-invoices-app.vercel.app/coffee.html";
+
+pub fn card_url() -> Option<&'static str> {
+    CARD_URL.starts_with("https://").then_some(CARD_URL)
+}
+
 /// The donation page, or nothing when there is none (empty, or not an https address).
 pub fn donate_url() -> Option<&'static str> {
     DONATE_URL.starts_with("https://").then_some(DONATE_URL)
@@ -117,6 +125,14 @@ mod tests {
                 assert!(["www.paypal.com", "paypal.me", "www.buymeacoffee.com", "buymeacoffee.com", "ko-fi.com"].contains(&host), "{host}");
                 assert!(!u.contains(' ') && !u.contains('"'), "an address with no stray characters");
             }
+        }
+    }
+
+    #[test]
+    fn the_card_payment_address_is_a_secure_address_with_no_stray_characters_or_there_is_none() {
+        match card_url() {
+            None => assert!(CARD_URL.is_empty()),
+            Some(u) => assert!(u.starts_with("https://") && !u.contains(' ') && !u.contains('"') && !u.contains('?'), "{u}"),
         }
     }
 

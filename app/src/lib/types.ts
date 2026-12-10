@@ -985,6 +985,8 @@ export interface Api {
   donateUrl(): Promise<string | null>
   /** Show that page in the web browser. */
   donateOpen(): Promise<void>
+  cardUrl(): Promise<string | null>
+  cardOpen(): Promise<void>
   /** Compact the catalog; the file size before and after, in bytes. */
   catalogOptimize(): Promise<{ before: number; after: number }>
   /** Free and total bytes on the disk that holds a folder, or null when that cannot be found out. */

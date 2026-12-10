@@ -45,17 +45,32 @@ export const useUpdate = create<{
 /** The "Buy the developer a coffee" button. It opens the donation page in the web browser, and is not there when there is no page. */
 export function DonateButton({ small = false }: { small?: boolean }) {
   const [url, setUrl] = useState<string | null>(null)
+  const [card, setCard] = useState<string | null>(null)
   useEffect(() => {
     api()
       .donateUrl()
       .then(setUrl)
       .catch(() => undefined)
+    api()
+      .cardUrl()
+      .then(setCard)
+      .catch(() => undefined)
   }, [])
-  if (!url) return null
+  if (!url && !card) return null
+  const cls = `btn ${small ? 'sm ' : ''}donate`
   return (
-    <button type="button" className={`btn ${small ? 'sm ' : ''}donate`} onClick={() => void api().donateOpen()} title="Opens the donation page in your web browser. Nothing is sent from the program.">
-      ☕ Buy the developer a coffee
-    </button>
+    <>
+      {url && (
+        <button type="button" className={cls} onClick={() => void api().donateOpen()} title="Opens the donation page in your web browser. Nothing is sent from the program.">
+          ☕ Buy the developer a coffee
+        </button>
+      )}
+      {card && (
+        <button type="button" className={cls} onClick={() => void api().cardOpen()} title="Opens a card payment page in your web browser (no PayPal account needed). Nothing is sent from the program.">
+          💳 Pay by card
+        </button>
+      )}
+    </>
   )
 }
 

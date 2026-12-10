@@ -427,6 +427,8 @@ export function createMockApi(seedCount = 96, opts: MockOptions = {}): Api {
     updateOpen: async () => undefined,
     donateUrl: async () => (opts.donate ? 'https://www.paypal.com/donate/?business=example' : null),
     donateOpen: async () => undefined,
+    cardUrl: async () => (opts.donate ? 'https://example.com/coffee.html' : null),
+    cardOpen: async () => undefined,
     perfGet: async () => ({ threads: perfThreads, cores: 8, automatic: 8 }),
     perfSet: async (threads) => {
       perfThreads = Math.max(0, Math.min(32, Math.round(threads)))

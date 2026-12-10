@@ -2353,6 +2353,18 @@ fn donate_open() -> Result<(), String> {
     open_in_browser(update::donate_url().ok_or("There is no donation page.")?)
 }
 
+/// The card-payment page for people with no PayPal, or nothing when there is none.
+#[tauri::command]
+fn card_url() -> Option<String> {
+    update::card_url().map(str::to_string)
+}
+
+/// Show the card-payment page in the web browser. Only the page fixed in the program can be opened.
+#[tauri::command]
+fn card_open() -> Result<(), String> {
+    open_in_browser(update::card_url().ok_or("There is no card payment page.")?)
+}
+
 /// What synchronising this folder would do: the files on the disk the catalog does not have, and the photos whose files are gone.
 #[tauri::command]
 fn folder_sync_preview(state: tauri::State<'_, AppState>, folder_id: i64) -> Result<catalog::SyncPreview, String> {
@@ -3212,6 +3224,8 @@ pub fn run() {
             update_open,
             donate_url,
             donate_open,
+            card_url,
+            card_open,
             folder_sync_run,
             photo_rename_copy,
             import_cards,
