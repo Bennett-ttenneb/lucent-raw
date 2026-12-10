@@ -22,7 +22,7 @@ button,input,select{font:inherit;color:inherit}
 
 /* layout */
 .app{display:grid;grid-template-rows:var(--layout-module-bar) auto 1fr auto;height:100%;min-width:var(--layout-min-width, 1100px)}
-.main{display:grid;grid-template-columns:var(--layout-left-panel) 1fr var(--layout-right-panel);min-height:0;border-top:1px solid var(--color-border)}
+.main{position:relative;display:grid;grid-template-columns:var(--main-cols,var(--layout-left-panel) 1fr var(--layout-right-panel));min-height:0;border-top:1px solid var(--color-border)}
 .center{display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--color-bg)}
 .stage{flex:1;min-height:0;position:relative;background:var(--color-canvas)}
 
@@ -647,3 +647,17 @@ html[data-lights="dim"] .app, html[data-lights="dim"] .main, html[data-lights="d
 .toolbar .popover summary{white-space:nowrap}
 .toolbar label.inline:last-child{min-width:0;flex-shrink:1}
 .toolbar label.inline:last-child input[type=range]{min-width:40px;width:100%;flex-shrink:1}
+
+/* hiding and resizing the panels (F5 module bar, F6 filmstrip, F7 left, F8 right; drag the edge of a side panel to resize it) */
+.app[data-hide-left] .main>.side.left,.app[data-hide-right] .main>.side.right{display:none}
+.app[data-hide-film] .foot{display:none}
+.app[data-hide-top]{grid-template-rows:0 auto 1fr auto}
+.app[data-hide-top] .modbar{visibility:hidden;height:0;overflow:hidden}
+.edge-grip{position:absolute;top:8px;bottom:8px;width:8px;z-index:4;cursor:col-resize;touch-action:none}
+.edge-grip.left{left:calc(8px + var(--left-w, 290px))}
+.edge-grip.right{right:calc(8px + var(--right-w, 275px))}
+.edge-grip:hover,.edge-grip:focus-visible{background:color-mix(in srgb,var(--color-accent, #8496ff) 45%,transparent)}
+.edge-tab{position:absolute;top:50%;width:12px;height:56px;margin-top:-28px;padding:0;z-index:5;border:0;font-size:8px;line-height:1;color:var(--color-text-muted);background:var(--color-surface-header);cursor:pointer;opacity:.55}
+.edge-tab:hover,.edge-tab:focus-visible{opacity:1;color:var(--color-text)}
+.edge-tab.left{left:0;border-radius:0 6px 6px 0}
+.edge-tab.right{right:0;border-radius:6px 0 0 6px}

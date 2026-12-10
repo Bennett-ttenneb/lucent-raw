@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useDevelop } from '../lib/develop'
+import { useLayout } from '../lib/layout'
 import { menusFor, type MenuItem } from '../lib/menus'
 import { useStore } from '../lib/store'
 
@@ -11,6 +12,7 @@ export function MenuBar() {
   const module = useStore((s) => s.module)
   const hasPhoto = useStore((s) => s.photoAt(s.active) !== undefined)
   const hasCopied = useDevelop((s) => s.clipboard !== null)
+  useLayout((s) => s.hideLeft + '' + s.hideRight + s.hideFilm + s.hideTop) // the View menu says Hide or Show
   const [openAt, setOpenAt] = useState<number | null>(null)
   const bar = useRef<HTMLDivElement>(null)
   const menus = menusFor(module, hasPhoto, hasCopied)

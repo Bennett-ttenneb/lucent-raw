@@ -10,7 +10,13 @@ Thank you for trying Lucent Raw. This is an early version (0.1). It is a RAW pho
 - **It is free.** There is no trial and no licence key.
 - **Back up the catalog before updating**: Catalogs window > Automatic backups. The program does this by itself once a day and before any catalog upgrade.
 
-## New in this build (Beta 4)
+## New in this build (Beta 5)
+
+- **Pay by card.** Next to "Buy the developer a coffee" (PayPal) there is now a **Pay by card** button, for people who have no PayPal. It opens a payment page in your web browser where you choose an amount (R20, R50, R100, R200 or your own, R10 to R5000) and pay by card through PayFast. You pay in rand; international cards work and your bank converts the amount. The program sends nothing, card details go only to PayFast, and giving is optional and buys nothing. Please try a small payment and tell me if anything fails.
+- **Hide and resize the panels, like Lightroom.** **F7** hides or shows the left panel, **F8** the right panel, **F6** the filmstrip and **F5** the module bar (also in the View menu, which can hide every panel at once). A small tab at each window edge hides or shows its side panel. Drag the edge between a side panel and the picture to make the panel wider or narrower (200 to 520 pixels); double-click the edge, or press Home while it is selected, to put it back, and the arrow keys step it. The program remembers what you chose. Lightroom's Tab key is not used, because Tab moves between buttons for people who use the keyboard. Please try it in Library, Develop and Retouch and tell me if anything is cut off.
+- Nothing else changed from Beta 4.
+
+## Before that (Beta 4)
 
 - **Highlights and Shadows now copy Lightroom Classic.** I measured what Lightroom Classic does with a test chart and two photographs (put through it at several slider values), and the sliders here now follow those measurements. On the photographs the result is within about 3 to 7 brightness levels (out of 255) of Lightroom's, with almost no tendency to be brighter or darker. Things that are different from Beta 3 and earlier, because that is what Lightroom does: Highlights also moves the midtones a little (a mid-grey by about 14 levels at -100, in proportion), Highlights -50 is half of -100, and the Shadows slider is much weaker for the same number (Shadows +50 gives about 40% of +100). The presets and Auto tone were adjusted so they look the same as before, so some slider numbers are higher (Open shadows now shows Shadows 100, for example). Lightroom also boosts fine texture in the areas it adjusts and treats large areas more strongly than small ones; this is not copied yet. Please compare a photo against Lightroom if you have it and tell me where it differs.
 

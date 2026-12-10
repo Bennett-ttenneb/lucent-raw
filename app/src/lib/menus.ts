@@ -2,6 +2,7 @@ import { api } from './api'
 import { useBook } from './book'
 import { useDevelop } from './develop'
 import { keyFor } from './keys'
+import { useLayout } from './layout'
 import { useLights, zoomFromLibrary } from './lights'
 import { usePrefs } from './prefs'
 import { useProof } from './proof'
@@ -62,6 +63,7 @@ const go = (m: ModuleId) => () => useStore.setState({ module: m })
 export function menusFor(module: ModuleId, hasPhoto: boolean, hasCopied: boolean): Menu[] {
   const ui = () => useStore.getState()
   const dev = () => useDevelop.getState()
+  const lay = () => useLayout.getState()
   const editing = module === 'develop' || module === 'retouch'
   const photoOnly = hasPhoto ? undefined : 'Select a photo first'
   const library = module === 'library'
@@ -181,6 +183,12 @@ export function menusFor(module: ModuleId, hasPhoto: boolean, hasCopied: boolean
   }
   if (library) view.push({ label: 'Zoom to 100% (in Develop)', keys: keyFor('zoom').toUpperCase(), run: () => zoomToHundred(), disabled: photoOnly }, 'line')
   view.push(
+    { label: `${lay().hideLeft ? 'Show' : 'Hide'} the left panel`, keys: 'F7', run: () => lay().toggle('left') },
+    { label: `${lay().hideRight ? 'Show' : 'Hide'} the right panel`, keys: 'F8', run: () => lay().toggle('right') },
+    { label: `${lay().hideFilm ? 'Show' : 'Hide'} the filmstrip`, keys: 'F6', run: () => lay().toggle('film') },
+    { label: `${lay().hideTop ? 'Show' : 'Hide'} the module bar`, keys: 'F5', run: () => lay().toggle('top') },
+    { label: 'Hide all the panels, or show them all again', run: () => lay().toggleAll() },
+    'line',
     { label: 'Lights dim, out, on', keys: 'L', run: () => useLights.getState().cycle() },
     { label: 'Switch dark and light', run: () => useTheme.getState().toggle() },
   )

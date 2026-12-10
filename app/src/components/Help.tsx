@@ -54,6 +54,7 @@ export const SHORTCUTS: { title: string; items: Shortcut[] }[] = [
       { keys: 'J', what: 'Show blown highlights in red and crushed shadows in blue' },
       { keys: 'C', what: 'Open the crop frame (Esc or Enter to leave it)' },
       { keys: 'Double-click a slider name', what: 'Put that slider back to zero' },
+      { keys: 'F5, F6, F7, F8', what: 'Hide or show the module bar, the filmstrip, the left panel and the right panel (also in the View menu). Drag the edge of a side panel to resize it; double-click the edge to put it back' },
       { keys: 'Alt+1 to Alt+9', what: 'Open or close the 1st to 9th panel of the right-hand column and move to it (hold Alt to see the numbers; Alt+Shift for the left-hand column)' },
       { keys: 'Alt+0', what: 'Close every panel of the right-hand column (Alt+Shift+0 for the left-hand one)' },
       { keys: 'Alt+click a panel name', what: 'Open that panel and close the others in its column' },

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type CSSProperties } from 'react'
 import { FilterBar, ModuleBar, Toolbar } from './components/Bars'
 import { CatalogsDialog } from './components/Catalogs'
 import { MenuBar } from './components/MenuBar'
@@ -27,9 +27,11 @@ import { useDevelop } from './lib/develop'
 import { keyFor, parseKey } from './lib/keys'
 import { zoomToHundred } from './lib/menus'
 import { useLights } from './lib/lights'
+import { useLayout } from './lib/layout'
 import { panelKey, showNumbers } from './lib/panels'
 import { usePrefs } from './lib/prefs'
 import { useProof } from './lib/proof'
+import { PanelEdges } from './components/PanelEdges'
 import { startSecondSync } from './lib/second'
 import { libraryRedo, libraryUndo, useStore, type ModuleId } from './lib/store'
 
@@ -49,6 +51,10 @@ function useShortcuts() {
       if (t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
       if (document.querySelector('dialog[open]')) return
       const s = useStore.getState()
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && ['F5', 'F6', 'F7', 'F8'].includes(e.key)) {
+        e.preventDefault()
+        return useLayout.getState().toggle(({ F5: 'top', F6: 'film', F7: 'left', F8: 'right' } as const)[e.key as 'F5'])
+      }
       if (panelKey(e)) {
         e.preventDefault()
         return
@@ -199,6 +205,7 @@ export default function App() {
   const module = useStore((s) => s.module)
   const view = useStore((s) => s.view)
   const toast = useStore((s) => s.toast)
+  const { hideLeft, hideRight, hideFilm, hideTop, leftW, rightW } = useLayout()
   const [devImg, setDevImg] = useState<HTMLImageElement | null>(null)
   const onDevImage = useCallback((i: HTMLImageElement | null) => setDevImg(i), [])
   const activePhotoId = useStore((s) => s.photoAt(s.active)?.id ?? null)
@@ -259,7 +266,7 @@ export default function App() {
   }, [module])
 
   return (
-    <div className="app">
+    <div className="app" data-hide-left={hideLeft || undefined} data-hide-right={hideRight || undefined} data-hide-film={hideFilm || undefined} data-hide-top={hideTop || undefined} style={{ '--left-w': leftW + 'px', '--right-w': rightW + 'px', '--main-cols': `${hideLeft ? '' : leftW + 'px '}1fr${hideRight ? '' : ' ' + rightW + 'px'}` } as CSSProperties}>
       <ModuleBar />
       <MenuBar />
       {module === 'library' || module === 'develop' || module === 'retouch' || module === 'book' || module === 'print' ? (
@@ -268,6 +275,7 @@ export default function App() {
             <PrintModule />
           ) : module === 'book' ? (
             <main className="main">
+              <PanelEdges />
               <BookLeft />
               <section className="center" aria-label="Book">
                 <BookStage />
@@ -276,6 +284,7 @@ export default function App() {
             </main>
           ) : module === 'develop' || module === 'retouch' ? (
             <main className="main">
+              <PanelEdges />
               <DevelopLeft retouch={module === 'retouch'} />
               <section className="center" aria-label="Edit">
                 <DevelopStage onImage={onDevImage} />
@@ -284,6 +293,7 @@ export default function App() {
             </main>
           ) : (
             <main className="main">
+              <PanelEdges />
               <LeftPanels />
               <section className="center" aria-label="Photos">
                 <FilterBar />
