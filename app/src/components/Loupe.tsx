@@ -1,6 +1,7 @@
 import { useStore } from '../lib/store'
 import { exposureLine } from '../lib/format'
 import { Thumb } from './Thumb'
+import { Marks } from './Marks'
 
 export function Loupe() {
   const active = useStore((s) => s.active)
@@ -22,6 +23,7 @@ export function Loupe() {
         {photo.name}
         <small>{exposureLine(photo)}</small>
       </div>
+      <Marks photo={photo} />
       <p className="sr">{`${photo.name}, ${active + 1} of ${total}`}</p>
     </div>
   )

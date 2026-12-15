@@ -54,6 +54,8 @@ export function applyGroups(base: Recipe, source: Recipe, groups: readonly strin
       case 'profile':
         out.profile = from.profile
         out.profileAmount = from.profileAmount
+        out.look = from.look
+        out.lookAmount = from.lookAmount
         break
       case 'tone':
         out.exposure = from.exposure

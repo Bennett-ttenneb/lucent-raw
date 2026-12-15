@@ -21,7 +21,7 @@ const BURST_SECONDS: i64 = 60;
 /// How many neighbours in time order each photo is compared with.
 const NEIGHBOURS: usize = 8;
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, serde::Deserialize)]
 pub struct Metrics {
     /// The 90th percentile of the detail in 32 x 32 tiles: how sharp the sharpest part is (so a portrait with a soft
     /// background still counts as sharp).

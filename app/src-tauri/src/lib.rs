@@ -4,6 +4,9 @@ mod dngout;
 mod denoise;
 mod bokeh;
 mod deep;
+mod presetimport;
+mod style;
+mod lut;
 mod relight;
 mod dcp;
 mod watermarks;
@@ -336,6 +339,30 @@ struct BackupOut {
     folder: String,
     bytes: u64,
     when: String,
+}
+
+#[derive(Serialize)]
+struct ListingOut {
+    file: String,
+    count: usize,
+}
+
+/// Write a CSV list of every photo and what the catalog knows about it into `destination`.
+#[tauri::command]
+async fn catalog_export_listing(state: tauri::State<'_, AppState>, destination: String) -> Result<ListingOut, String> {
+    let dest = PathBuf::from(&destination);
+    if !dest.is_dir() {
+        return Err("Pick a destination folder that exists.".into());
+    }
+    let st = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let stamp = chrono::Local::now().format("%Y-%m-%d %H%M%S").to_string();
+        let file = dest.join(format!("Photo list {stamp}.csv"));
+        let count = st.with(|c| c.export_listing(&file))?;
+        Ok(ListingOut { file: file.to_string_lossy().into_owned(), count })
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Back the open catalog up into a new folder inside `destination`, named after the catalog and the time.
@@ -2663,6 +2690,50 @@ fn dcp_import(path: String) -> Result<DcpItem, String> {
     Ok(DcpItem { label: dcp::label(&id), id })
 }
 
+#[derive(Serialize)]
+struct PresetImportOut {
+    id: i64,
+    name: String,
+}
+
+/// Take a Lightroom or Camera Raw preset file (.xmp, .lrtemplate) into the presets, under "Imported". A name already used in that
+/// group gets a number after it.
+#[tauri::command]
+fn preset_import(state: tauri::State<'_, AppState>, path: String) -> Result<PresetImportOut, String> {
+    let p = Path::new(&path);
+    let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_string();
+    let stem = p.file_stem().and_then(|e| e.to_str()).unwrap_or("").to_string();
+    if std::fs::metadata(p).map_err(|e| e.to_string())?.len() > 2 * 1024 * 1024 {
+        return Err("it is too big to be a preset".into());
+    }
+    let text = std::fs::read_to_string(p).map_err(|_| "it could not be read as text".to_string())?;
+    let imp = presetimport::read(&text, &ext, &stem)?;
+    state.with(|c| {
+        for n in 1..100 {
+            let name = if n == 1 { imp.name.clone() } else { format!("{} ({n})", imp.name) };
+            match c.preset_create(&name, Some("Imported"), &imp.groups, &imp.recipe) {
+                Err(e) if e.contains("already exists") => continue,
+                Ok(id) => return Ok(PresetImportOut { id, name }),
+                Err(e) => return Err(e),
+            }
+        }
+        Err("A preset with that name already exists in this group.".into())
+    })
+}
+
+/// Take a .cube look the person chose into the program's folder of looks. Returns the look's id and name.
+#[tauri::command]
+fn look_import(path: String) -> Result<DcpItem, String> {
+    let id = lut::import(std::path::Path::new(&path))?;
+    Ok(DcpItem { label: lut::label(&id), id })
+}
+
+/// The looks kept so far.
+#[tauri::command]
+fn look_list() -> Vec<DcpItem> {
+    lut::list().into_iter().map(|id| DcpItem { label: lut::label(&id), id }).collect()
+}
+
 /// Stop the enlarging an export is doing (and the rest of that export).
 #[tauri::command]
 fn enlarge_cancel() {
@@ -2727,6 +2798,71 @@ async fn develop_auto(state: tauri::State<'_, AppState>, id: i64) -> Result<deve
         let dir = st.previews.lock().map_err(|_| "busy".to_string())?.clone();
         let img = base_preview(&st, &dir, id)?;
         Ok(auto_for_picture(&img.to_rgb8()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct StyleOut {
+    temperature: f32,
+    tint: f32,
+    exposure: f32,
+    contrast: f32,
+    highlights: f32,
+    shadows: f32,
+    whites: f32,
+    blacks: f32,
+    texture: f32,
+    clarity: f32,
+    dehaze: f32,
+    vibrance: f32,
+    saturation: f32,
+    /// how many edited photos it learned from, and how many of them this suggestion is blended from
+    learned_from: usize,
+    matched: usize,
+}
+
+/// What the person would probably do to this photo, learned from the photos they have already edited. The first call after many new
+/// edits takes longer: it keeps a fingerprint of each edited photo's untouched picture.
+#[tauri::command]
+async fn style_suggest(state: tauri::State<'_, AppState>, id: i64) -> Result<StyleOut, String> {
+    let st = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = st.previews.lock().map_err(|_| "busy".to_string())?.clone();
+        for todo in st.with(|c| c.style_todo())? {
+            // a photo whose preview cannot be made is left out, not a reason to stop
+            if let Ok(img) = base_preview(&st, &dir, todo) {
+                let f = style::features(&img.to_rgb8());
+                st.with(|c| c.style_feature_put(todo, &f))?;
+            }
+        }
+        let samples = st.with(|c| c.style_training(id))?;
+        if samples.len() < style::MIN_PHOTOS {
+            return Err(format!("Learn my style needs at least {} photos you have edited, and you have {} so far. Edit a few more and try again.", style::MIN_PHOTOS, samples.len()));
+        }
+        let img = base_preview(&st, &dir, id)?;
+        let s = style::suggest(&samples, &style::features(&img.to_rgb8())).ok_or("Not enough edited photos to learn from.")?;
+        let p = s.params;
+        let r = |v: f32, step: f32, lo: f32, hi: f32| ((v / step).round() * step).clamp(lo, hi);
+        Ok(StyleOut {
+            temperature: r(p[0], 1.0, -100.0, 100.0),
+            tint: r(p[1], 1.0, -100.0, 100.0),
+            exposure: r(p[2], 0.05, -5.0, 5.0),
+            contrast: r(p[3], 1.0, -100.0, 100.0),
+            highlights: r(p[4], 1.0, -100.0, 100.0),
+            shadows: r(p[5], 1.0, -100.0, 100.0),
+            whites: r(p[6], 1.0, -100.0, 100.0),
+            blacks: r(p[7], 1.0, -100.0, 100.0),
+            texture: r(p[8], 1.0, -100.0, 100.0),
+            clarity: r(p[9], 1.0, -100.0, 100.0),
+            dehaze: r(p[10], 1.0, -100.0, 100.0),
+            vibrance: r(p[11], 1.0, -100.0, 100.0),
+            saturation: r(p[12], 1.0, -100.0, 100.0),
+            learned_from: samples.len(),
+            matched: s.matched,
+        })
     })
     .await
     .map_err(|e| e.to_string())?
@@ -3003,20 +3139,42 @@ fn cull_report(st: &AppState, ids: &[i64], progress: &(dyn Fn(usize, usize) + Sy
     let total = ids.len();
     let done = AtomicUsize::new(0);
     let threads = perf::threads(false).min(total.max(1));
+    // what an earlier scan measured is used again while the photo's preview is the same file
+    let stamp_of = |id: i64| -> Option<String> {
+        let m = std::fs::metadata(media::preview_path(&dir, id, "standard")).ok()?;
+        let t = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis();
+        Some(format!("{t}-{}", m.len()))
+    };
+    let cached = st.with(|c| c.cull_cache_get(ids)).unwrap_or_default();
+    let fresh: std::sync::Mutex<Vec<(i64, String, cull::Metrics)>> = std::sync::Mutex::new(vec![]);
     let measured: Vec<Option<cull::Metrics>> = std::thread::scope(|s| {
         let handles: Vec<_> = (0..threads)
             .map(|t| {
-                let (dir, done) = (&dir, &done);
+                let (dir, done, cached, fresh, stamp_of) = (&dir, &done, &cached, &fresh, &stamp_of);
                 s.spawn(move || {
                     ids.iter()
                         .enumerate()
                         .skip(t)
                         .step_by(threads)
                         .map(|(i, id)| {
-                            let m = base_preview(st, dir, *id).ok().map(|img| {
-                                let rgb = img.to_rgb8();
-                                let mut m = cull::measure(&rgb);
-                                m.look = aesthetic::score(&rgb).unwrap_or(0.0);
+                            let stamp = stamp_of(*id);
+                            let hit = cached.get(id).filter(|(s, _)| Some(s) == stamp.as_ref()).map(|(_, m)| *m);
+                            let m = hit.or_else(|| {
+                                let m = base_preview(st, dir, *id).ok().map(|img| {
+                                    let rgb = img.to_rgb8();
+                                    let mut m = cull::measure(&rgb);
+                                    m.look = aesthetic::score(&rgb).unwrap_or(0.0);
+                                    m
+                                });
+                                // a look score of 0 means the model could not run: not worth keeping
+                                // the preview may only have been made just now, so its stamp is read again
+                                if let (Some(m), Some(stamp)) = (m, stamp_of(*id)) {
+                                    if m.look > 0.0 {
+                                        if let Ok(mut f) = fresh.lock() {
+                                            f.push((*id, stamp, m));
+                                        }
+                                    }
+                                }
                                 m
                             });
                             progress(done.fetch_add(1, Ordering::SeqCst) + 1, total);
@@ -3034,6 +3192,11 @@ fn cull_report(st: &AppState, ids: &[i64], progress: &(dyn Fn(usize, usize) + Sy
         }
         all
     });
+    if let Ok(f) = fresh.into_inner() {
+        if !f.is_empty() {
+            let _ = st.with(|c| c.cull_cache_put(&f));
+        }
+    }
     let items: Vec<cull::Item> = ids
         .iter()
         .zip(&measured)
@@ -3342,6 +3505,7 @@ pub fn run() {
                     let d = app.path().app_data_dir()?;
                     dcp::set_user_dir(d.join("dcp-profiles"));
                     watermarks::set_dir(d.join("watermarks"));
+                    lut::set_dir(d.join("looks"));
                     (d.join("catalog"), d.join(catalogs::FILE_NAME), d.join("catalogs"))
                 }
             };
@@ -3396,6 +3560,7 @@ pub fn run() {
             smart_count,
             catalog_check,
             catalog_backup,
+            catalog_export_listing,
             catalog_last_backup,
             backup_auto_state,
             backup_auto_settings_set,
@@ -3532,12 +3697,16 @@ pub fn run() {
             develop_zoom_open,
             develop_zoom_close,
             develop_auto,
+            style_suggest,
+            look_import,
+            look_list,
             develop_spot_source,
             develop_find_dust,
             preset_list,
             preset_create,
             preset_rename,
             preset_delete,
+            preset_import,
             snapshot_list,
             snapshot_create,
             snapshot_delete
@@ -3906,6 +4075,32 @@ mod catalog_tests {
         st.with(|c| c.clear_changed(&ids)).unwrap();
         st.with(|c| c.develop_save(ids[0], &r, None)).unwrap();
         assert_eq!(st.with(|c| c.changed_photo_ids(10)).unwrap(), vec![ids[0]]);
+    }
+
+    #[test]
+    fn a_second_cull_scan_gives_the_same_answer_and_uses_what_the_first_one_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let (st, ids, _photos) = two_photos(dir.path());
+        let first = cull_report(&st, &ids, &|_, _| {}).unwrap();
+        let kept = st.with(|c| Ok(c.cull_cache_get(&ids)?.len())).unwrap();
+        assert_eq!(kept, 2, "both photos were measured and kept");
+        let second = cull_report(&st, &ids, &|_, _| {}).unwrap();
+        let key = |r: &CullReport| r.rows.iter().map(|x| (x.id, x.sharpness.to_bits(), x.blown.to_bits(), x.look.map(f32::to_bits))).collect::<Vec<_>>();
+        assert_eq!(key(&first), key(&second));
+    }
+
+    #[test]
+    fn the_photo_list_is_a_csv_with_every_photo_and_a_formula_is_not_left_to_run() {
+        let dir = tempfile::tempdir().unwrap();
+        let (st, ids, _photos) = two_photos(dir.path());
+        st.with(|c| c.set_rating(&ids[..1], 4)).unwrap();
+        let file = dir.path().join("list.csv");
+        let n = st.with(|c| c.export_listing(&file)).unwrap();
+        assert_eq!(n, 2);
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(text.starts_with('\u{FEFF}') && text.contains("File,Virtual copy,Rating"));
+        assert_eq!(text.lines().count(), 3);
+        assert!(text.contains("one.jpg") && text.contains("two.jpg") && text.contains("\"4\""));
     }
 
     #[test]

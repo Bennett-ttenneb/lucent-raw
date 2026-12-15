@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { setApi } from './api'
 import { DEFAULT_RECIPE, MAX_SPOTS, recipesEqual, useDevelop } from './develop'
 import { createMockApi } from './mockApi'
-import { DEFAULT_SPOT, MAX_SPOT_SIZE, MIN_SPOT_SIZE, fallbackSource, makeSpot, moveSpotHandle, spotHandlePositions } from './spotedit'
+import { DEFAULT_SPOT, MAX_SPOT_SIZE, MIN_SPOT_SIZE, fallbackSource, makeSpot, moveSpotHandle, spotHandlePositions, strokeCircles } from './spotedit'
 import { applyGroups, ALL_GROUPS } from './presets'
 import type { Spot } from './types'
 
@@ -161,5 +161,20 @@ describe('spots in the store', () => {
     expect(useDevelop.getState().selectedSpot).toBeNull()
     expect(useDevelop.getState().spotTool).toBe(false)
     expect(useDevelop.getState().recipe.spots).toEqual([])
+  })
+})
+
+describe('painting over something to remove it', () => {
+  it('puts overlapping circles along the stroke, the ends included', () => {
+    const c = strokeCircles([[0.1, 0.5], [0.9, 0.5]], 0.1, 1, 50)
+    expect(c[0]).toEqual([0.1, 0.5])
+    expect(c.length).toBe(14) // 0.8 long at 0.06 apart: 13 steps and the start
+    expect(Math.max(...c.map((p) => p[0]))).toBeLessThanOrEqual(0.9)
+    for (let i = 1; i < c.length; i++) expect(c[i][0] - c[i - 1][0]).toBeCloseTo(0.06, 5)
+  })
+  it('a stroke too long for the room gets wider spacing, never more circles than allowed, and a dot is one circle', () => {
+    expect(strokeCircles([[0, 0.5], [1, 0.5]], 0.05, 1, 5).length).toBe(5)
+    expect(strokeCircles([[0.5, 0.5]], 0.05, 1, 5)).toEqual([[0.5, 0.5]])
+    expect(strokeCircles([], 0.05, 1, 5)).toEqual([])
   })
 })

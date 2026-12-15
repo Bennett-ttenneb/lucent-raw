@@ -24,6 +24,21 @@ test.describe('F30 merge and DNG', () => {
     expect(sent![0].ids).toHaveLength(3)
   })
 
+  test('MG1b a merge can run in the background: the window closes and the tray says what was made', async ({ page }) => {
+    await open(page)
+    const cells = page.getByRole('gridcell')
+    await cells.nth(0).click()
+    await cells.nth(2).click({ modifiers: ['Shift'] })
+    await page.getByRole('menuitem', { name: 'Photo' }).click()
+    await page.getByRole('menuitem', { name: 'Merge to HDR…' }).click()
+    const dlg = page.getByRole('dialog', { name: 'Merge to HDR' })
+    await dlg.getByRole('button', { name: 'Run in the background' }).click()
+    await expect(dlg).toHaveCount(0)
+    const tray = page.getByRole('complementary', { name: 'Background jobs' })
+    await expect(tray.getByText('HDR merge')).toBeVisible()
+    await expect(tray.getByText(/Merged 3 photos into one: IMG_\d+-HDR\.jpg\./)).toBeVisible()
+  })
+
   test('MG2 Merge to panorama sends the selected photos in the order shown and adds the result', async ({ page }) => {
     await open(page)
     const cells = page.getByRole('gridcell')

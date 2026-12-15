@@ -264,6 +264,22 @@ The **History** list on the left shows every step you took, with what changed. C
 
 A **preset** is a saved set of adjustments you can apply to any photo (there are built-in ones, and you can save your own). **Copy settings…** lets you tick which groups of adjustments to carry to other photos (the crop is left out unless you tick it). Then select photos in the Library and press **Paste settings**, or paste onto the next photo in Develop, to give them all the same look.
 
+**Presets from other programs:** in the Presets panel, press **Import** and choose Lightroom or Camera Raw preset files (`.xmp`, or the older `.lrtemplate`); you can choose several at once. They appear under **Imported**. Only the settings that mean the same here are taken: tone (exposure, contrast, highlights, shadows, whites, blacks), presence (texture, clarity, dehaze, vibrance, saturation), the colour mixer and the tone curve. White balance, sharpening, noise reduction, grading, masks, profiles and crops are left out, so a preset only changes what it carries. A file that is not a preset, or has nothing this program understands, is named with the reason. Presets in the other programs' own preset folders are plain files you can pick from there. Camera profiles (`.dcp`) are separate (see Develop > Profile).
+
+### My style: edits the way you edit
+
+Press **My style** (in the Basic panel, or in Quick Develop for every selected photo) and the program chooses the sliders the way you usually would. It looks at the photos you have already edited, finds the ones that looked most like this one before you edited them (how bright, how much contrast, how warm or cool), and blends how you edited those. It sets temperature, tint, exposure, contrast, highlights, shadows, whites, blacks, texture, clarity, dehaze, vibrance and saturation, replacing what those sliders held; it is one step in History, so it can be undone. A message says how many of your edited photos it used.
+
+It needs at least 15 edited photos, and it gets better with more and with a consistent style. Everything happens on your computer; nothing is sent anywhere. The first press after a lot of new edits takes longer, because it first looks at each edited photo once (the result is kept). It learns only from the sliders above, not from crops, masks, spots or presets, and it is a starting point, not a finished edit.
+
+### Look: a .cube colour table
+
+In the Basic area, **Look** takes in a `.cube` file (the open 3D colour-table format that free look packs, colourists and other editors use) with **Add a look…**. Choose it from the list and set how much of it to use (0 to 100). It is put on last, after your sliders and the colour grading, and it works in 16-bit exports. The looks are kept in the program's own folder, so the photo keeps its look if you move the original. Only 3D tables are read; a 1D table is refused with a reason.
+
+### Paint over something to remove it
+
+In Retouch, turn on the Spot tool, choose **Fill**, and drag across what you want gone: the program lays Fill circles along the stroke (up to 12; the size is the Spot size slider) and paints what belongs there. The whole stroke is one step in History. For a big or detailed object it works best in several short strokes.
+
 ### B BOT: a second opinion
 
 **B BOT** looks at the photo and tells you what it measured, then offers fixes you can accept. It checks, for example, whether the **skin tones** on any faces are too red, yellow or dark, and whether the **exposure, highlights, shadows, contrast and colour balance** look off. Each fix is made by trying real adjustments and measuring the result, and each is one undoable step in the History.
@@ -498,6 +514,10 @@ The single letters (D, G, E, P, X, U, B, L, J, C, Z) can be changed in Preferenc
 ## 16b. New since test 3
 
 **Library:** *Compare* (C) puts the open photo on the left (the Select) and the next one on the right (the Candidate); the arrows change the Candidate. *Survey* (N) shows the selected photos together. *Stacks:* Ctrl+G groups the selected photos under the first, S opens and closes the stack, Ctrl+Shift+G takes it apart; Photo > Auto-stack groups photos taken close together in time or that look alike. *Smart previews* (2560 pixels) are built from Preferences, from File > Build smart previews, or by a tick in the Import window; with them a photo can still be edited and exported when its file is offline. *Synchronize folder* (right-click a folder) finds new files and files that have gone.
+
+**Catalog list:** File > Catalogs > **Export a list…** writes a CSV file (opens in any spreadsheet) of every photo with its stars, flag, colour label, details, camera settings, keywords and whether it is edited: a plain copy of what the catalog knows, so it is never locked in.
+
+**Background work:** Export, merges and AI Denoise have a button that closes the window and works while you keep editing. A tray at the bottom right shows each job and what it made. One job runs at a time; one that has not started can be cancelled, one that has started cannot.
 
 **Catalogs:** File > Catalogs has *Share photos between catalogs*: export the selected photos as a catalog of their own, or add the photos of another catalog to this one (a backup is made first; nothing is doubled). Preferences > Watched folder imports photos as they arrive in a folder; with the tick for showing each new photo big, it also works as a simple tethered view when the camera's own program saves into that folder.
 

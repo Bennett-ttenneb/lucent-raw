@@ -693,6 +693,10 @@ export interface Recipe {
   profile: string
   /** 0 to 200, 100 as designed */
   profileAmount: number
+  /** a look from a .cube file, put on last: '' (none) or 'lut:' and the file's name */
+  look: string
+  /** 0 to 100 */
+  lookAmount: number
   temperature: number
   tint: number
   exposure: number
@@ -767,6 +771,8 @@ export interface Recipe {
 export const DEFAULT_RECIPE: Recipe = {
   profile: '',
   profileAmount: 100,
+  look: '',
+  lookAmount: 100,
   temperature: 0,
   tint: 0,
   exposure: 0,
@@ -928,6 +934,15 @@ export interface AutoSettings {
   saturation: number
 }
 
+/** What Learn my style suggests for a photo: the sliders, and how many edited photos it learned from and was blended from. */
+export interface StyleSuggestion extends AutoSettings {
+  texture: number
+  clarity: number
+  dehaze: number
+  learnedFrom: number
+  matched: number
+}
+
 export interface StepIn {
   label: string
   deltaText: string | null
@@ -1023,6 +1038,8 @@ export interface Api {
   pickPhotoFile(title: string): Promise<string | null>
   /** Copy the open catalog into a new folder inside the chosen one; the folder opens as a catalog. */
   catalogBackup(destination: string): Promise<CatalogBackup>
+  /** Write a CSV list of every photo and what the catalog knows about it into the folder. */
+  catalogExportListing(destination: string): Promise<{ file: string; count: number }>
   /** The limit on worker threads for heavy work (0 = the program decides), the computer's processors, and what automatic means here. */
   perfGet(): Promise<PerfState>
   perfSet(threads: number): Promise<PerfState>
@@ -1045,6 +1062,10 @@ export interface Api {
   dcpSearch(query: string): Promise<DcpItem[]>
   /** Let the person choose a .dcp file and take it into the program's folder of profiles; null when they cancel. */
   dcpChoose(): Promise<DcpItem | null>
+  /** Let the person choose a .cube look and take it into the program's folder of looks; null when they cancel. */
+  lookChoose(): Promise<DcpItem | null>
+  /** The looks taken in so far. */
+  lookList(): Promise<DcpItem[]>
   /** Stop the AI enlarging an export is doing; the rest of that export is not made. */
   enlargeCancel(): Promise<void>
   /** The lens profile for a photo, from the camera and lens names in its file (null when there is no close match). */
@@ -1192,12 +1213,16 @@ export interface Api {
   pickProfile(): Promise<string | null>
   /** Suggested tone and white balance, worked out from the photo. */
   developAuto(id: number): Promise<AutoSettings>
+  /** What the person would probably do to this photo, learned from the photos they have edited. Refused when there are too few. */
+  styleSuggest(id: number): Promise<StyleSuggestion>
   /** A good place to copy from for a new spot at (x, y) of this size (fractions of the picture). */
   developSpotSource(id: number, x: number, y: number, size: number): Promise<[number, number]>
   presetList(): Promise<PresetRow[]>
   presetCreate(name: string, group: string | null, groups: string[], recipe: Recipe): Promise<number>
   presetRename(id: number, name: string): Promise<void>
   presetDelete(id: number): Promise<void>
+  /** Let the person choose Lightroom or Camera Raw preset files (.xmp, .lrtemplate) and take them in under "Imported"; null when they cancel. */
+  presetImport(): Promise<{ imported: number; failed: string[] } | null>
   snapshotList(photoId: number): Promise<SnapshotRow[]>
   snapshotCreate(photoId: number, name: string, recipe: Recipe): Promise<number>
   snapshotDelete(id: number): Promise<void>

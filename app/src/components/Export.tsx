@@ -9,6 +9,7 @@ import { ANCHORS, COLOUR_SPACES, EXPORT_FORMATS, SIZE_MODES, SOCIAL_FRAMES, type
 import { Dialog, ProgressBar } from './Primitives'
 import { SliderRow } from './SliderRow'
 import { usePanels } from '../lib/panels'
+import { afterExport, useJobs } from '../lib/jobs'
 
 /** A part of the dialog that can be folded away; whether it is open is remembered between launches. */
 function Section({ title, busy, children }: { title: string; busy: boolean; children: ReactNode }) {
@@ -172,17 +173,18 @@ export function ExportDialog() {
     try {
       const r = await api().exportRun(ids, dest, settings, folder.on ? folder.name.trim() : null)
       setResult(r)
-      if (r.written > 0 && usePrefs.getState().afterExport === 'folder') void api().openFolder(r.folder).catch(() => undefined)
-      const open = usePrefs.getState().afterExportOpen
-      if (r.written > 0 && open !== 'no') {
-        const editor = open === 'editor' ? usePrefs.getState().externalEditor.trim() || null : null
-        for (const file of r.files.slice(0, 10)) void api().openInEditor(file, editor).catch((e: Error) => setError(e.message))
-      }
+      afterExport(r, (e) => setError(e.message))
     } catch (e) {
       setError((e as Error).message)
     } finally {
       setBusy(false)
     }
+  }
+  // the export goes into the queue and the window closes, so the person can go on editing
+  const inBackground = () => {
+    if (!dest) return
+    useJobs.getState().queueExport(ids, dest, settings, folder.on ? folder.name.trim() : null)
+    close()
   }
   const afterFolder = usePrefs((s) => s.afterExport) === 'folder'
   const afterOpen = usePrefs((s) => s.afterExportOpen)
@@ -730,6 +732,11 @@ export function ExportDialog() {
         <button className="btn" onClick={close} disabled={busy}>
           {result ? 'Done' : 'Cancel'}
         </button>
+        {!result && (
+          <button className="btn" onClick={inBackground} disabled={busy || !dest || !ids.length || !edgeOk || !!problem || !!folderBad} title="Closes this window and exports while you keep working">
+            Export in the background
+          </button>
+        )}
         {!result && (
           <button className="btn accent" onClick={() => void run()} disabled={busy || !dest || !ids.length || !edgeOk || !!problem || !!folderBad} aria-busy={busy}>
             {busy ? 'Exporting…' : 'Export'}

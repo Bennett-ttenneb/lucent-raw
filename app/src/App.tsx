@@ -9,6 +9,7 @@ import { SmartDialog } from './components/Smart'
 import { AiConnectionDialog } from './components/Mcp'
 import { CullDialog } from './components/Cull'
 import { ExportDialog, ImportDialog, RemoveDialog } from './components/Dialogs'
+import { JobTray } from './components/JobTray'
 import { HelpDialog } from './components/Help'
 import { Filmstrip, FilmstripBar } from './components/Filmstrip'
 import { Grid } from './components/Grid'
@@ -340,6 +341,7 @@ export default function App() {
       )}
       <ImportDialog />
       <ExportDialog />
+      <JobTray />
       <CullDialog />
       <AutoStackDialog />
       <MergeHdrDialog />

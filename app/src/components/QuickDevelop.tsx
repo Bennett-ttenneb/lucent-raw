@@ -86,6 +86,9 @@ export function QuickDevelopPanel() {
             <button type="button" className="btn sm" disabled={busy} onClick={() => void run((ids) => useDevelop.getState().autoMany(ids, 'Auto tone', ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'vibrance', 'saturation']), (n) => `Auto tone done on ${plural(n, 'photo')}.`)}>
               Auto tone
             </button>
+            <button type="button" className="btn sm" disabled={busy} onClick={() => void run((ids) => useDevelop.getState().styleMany(ids), (n) => `In your style on ${plural(n, 'photo')}.`)} title="Choose the sliders the way you usually would, learned from the photos you have already edited">
+              My style
+            </button>
             <button type="button" className="btn sm" disabled={busy} onClick={() => void run((ids) => useDevelop.getState().autoMany(ids, 'Auto white balance', ['temperature', 'tint']), (n) => `Auto white balance done on ${plural(n, 'photo')}.`)}>
               Auto WB
             </button>

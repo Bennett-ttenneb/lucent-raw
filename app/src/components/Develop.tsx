@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { usePrefs } from '../lib/prefs'
 import { withPanelsOff } from '../lib/panelEyes'
 import { SoftProofPanel } from './SoftProof'
-import { ProfileRow } from './Profiles'
+import { LookRow, ProfileRow } from './Profiles'
 import { useProof } from '../lib/proof'
 import { ToolStrip } from './ToolStrip'
 import { GradingPanel } from './Grading'
@@ -571,6 +571,9 @@ function BasicPanel() {
         <button type="button" className="btn sm" onClick={() => void useDevelop.getState().autoTone()} title="Suggest exposure, contrast, highlights, shadows, whites and blacks">
           Auto tone
         </button>
+        <button type="button" className="btn sm" onClick={() => void useDevelop.getState().applyStyle()} title="Choose the sliders the way you usually would, learned from the photos you have already edited">
+          My style
+        </button>
         <button type="button" className="btn sm" onClick={() => void useDevelop.getState().autoWhiteBalance()} title="Suggest a temperature and tint that neutralise a colour cast">
           Auto WB
         </button>
@@ -579,6 +582,7 @@ function BasicPanel() {
         </button>
       </div>
       <ProfileRow />
+      <LookRow />
       {BASIC_GROUPS.map((g) => (
         <fieldset key={g.title} className="sgroup">
           <legend>{g.title}</legend>

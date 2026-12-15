@@ -7,12 +7,12 @@ import { moveText, nudged } from './quickdevelop'
 import { turnRecipe, type TurnOp } from './localmap'
 import { AUTO_RETOUCH, MAX_PORTRAITS, layoutFace, mergeDetected, type RegionKey } from './portraitedit'
 import { DEFAULT_RED_EYE, MAX_RED_EYES, MAX_RED_EYE_SIZE, MIN_RED_EYE_SIZE, makeRedEye, newRedEyeId, type RedEyeDefaults } from './redeyeedit'
-import { DEFAULT_SPOT, fallbackSource, makeSpot, newSpotId, type SpotDefaults } from './spotedit'
+import { DEFAULT_SPOT, fallbackSource, makeSpot, newSpotId, strokeCircles, type SpotDefaults } from './spotedit'
 import { DEFAULT_RECIPE, type AutoSettings, type Portrait, type MaskOp, type MaskPart, type Spot, type LocalAdjust, type Mask, type MaskShape, type Stroke, type HistoryRow, type PresetRow, type Recipe, type SnapshotRow, type StepIn } from './types'
 
 export { DEFAULT_RECIPE }
 
-export type SliderKey = Exclude<keyof Recipe, 'profile' | 'profileAmount' | 'crop' | 'curve' | 'curveRed' | 'curveGreen' | 'curveBlue' | 'parametric' | 'grading' | 'calibration' | 'hsl' | 'detail' | 'effects' | 'masks' | 'spots' | 'redEyes' | 'portraits' | 'geometry' | 'relight'>
+export type SliderKey = Exclude<keyof Recipe, 'profile' | 'profileAmount' | 'look' | 'lookAmount' | 'crop' | 'curve' | 'curveRed' | 'curveGreen' | 'curveBlue' | 'parametric' | 'grading' | 'calibration' | 'hsl' | 'detail' | 'effects' | 'masks' | 'spots' | 'redEyes' | 'portraits' | 'geometry' | 'relight'>
 
 export interface SliderDef {
   key: SliderKey
@@ -177,8 +177,8 @@ export const MASK_ADJUSTMENTS: AdjustDef[] = [
 ]
 
 /** The looks a lens blur can have (the number is what the recipe keeps). */
-export const BLUR_SHAPES = ['Smooth', 'Round disc', 'Soap bubble', 'Ring', 'Pentagon', 'Hexagon', 'Octagon', 'Star', 'Heart']
-export const BLUR_SHAPE_DEF: AdjustDef = { key: 'blurShape', label: 'Blur shape', min: 0, max: 8, step: 1, digits: 0 }
+export const BLUR_SHAPES = ['Smooth', 'Round disc', 'Soap bubble', 'Ring', 'Pentagon', 'Hexagon', 'Octagon', 'Star', 'Heart', "Cat's eye", 'Swirly']
+export const BLUR_SHAPE_DEF: AdjustDef = { key: 'blurShape', label: 'Blur shape', min: 0, max: 10, step: 1, digits: 0 }
 export const BLUR_GLOW_DEF: AdjustDef = { key: 'blurGlow', label: 'Highlight glow', min: 0, max: 100, step: 1, digits: 0 }
 
 export const NO_ADJUST: LocalAdjust = { exposure: 0, contrast: 0, highlights: 0, shadows: 0, saturation: 0, temperature: 0, sharpness: 0, noise: 0, blur: 0, blurShape: 0, blurGlow: 0 }
@@ -412,7 +412,9 @@ export function recipesEqual(a: Recipe, b: Recipe): boolean {
     JSON.stringify(a.grading ?? DEFAULT_RECIPE.grading) === JSON.stringify(b.grading ?? DEFAULT_RECIPE.grading) &&
     JSON.stringify(a.calibration ?? DEFAULT_RECIPE.calibration) === JSON.stringify(b.calibration ?? DEFAULT_RECIPE.calibration) &&
     (a.profile ?? '') === (b.profile ?? '') &&
-    (a.profileAmount ?? 100) === (b.profileAmount ?? 100)
+    (a.profileAmount ?? 100) === (b.profileAmount ?? 100) &&
+    (a.look ?? '') === (b.look ?? '') &&
+    (a.lookAmount ?? 100) === (b.lookAmount ?? 100)
   )
 }
 
@@ -622,6 +624,8 @@ interface DevelopStore {
   setRedEyeDefaults(patch: Partial<RedEyeDefaults>): void
   /** Add a spot where the picture was clicked (fractions of it); the source is found by the core. */
   addSpotAt(at: [number, number], aspect: number): Promise<void>
+  /** Paint over something to remove it: Fill circles along the stroke, one history step. */
+  addFillStroke(path: [number, number][], aspect: number): Promise<void>
   /** Look for dust and sensor specks and add a healing spot on each (as one step). Returns how many were added. */
   findDust(): Promise<number>
   selectSpot(id: string | null): void
@@ -632,6 +636,9 @@ interface DevelopStore {
   setSpotDefaults(patch: Partial<SpotDefaults>): void
   /** Let the core suggest tone settings (exposure to blacks) for this photo. */
   autoTone(): Promise<void>
+  /** Learn my style: the sliders the person would probably choose for this photo, from the photos they have edited. One history step. */
+  applyStyle(): Promise<void>
+  styleMany(ids: number[]): Promise<{ done: number; failed: string[] }>
   /** Let the core suggest a white balance (temperature and tint). */
   autoWhiteBalance(): Promise<void>
   /** Go to 1:1, centred on a point of the picture given as fractions (0 to 1). */
@@ -660,6 +667,8 @@ async function applyAuto(label: string, keys: (keyof AutoSettings)[]) {
     if (useDevelop.getState().photoId === photoId) useDevelop.setState({ error: (e as Error).message })
   }
 }
+
+const STYLE_KEYS = ['temperature', 'tint', 'exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'texture', 'clarity', 'dehaze', 'vibrance', 'saturation'] as const
 
 export const useDevelop = create<DevelopStore>((set, get) => ({
   photoId: null,
@@ -1417,6 +1426,19 @@ export const useDevelop = create<DevelopStore>((set, get) => ({
     await get().commit({ label: `Add ${spot.mode} spot`, deltaText: null, valueText: `Spot ${get().recipe.spots.length}` })
   },
 
+  async addFillStroke(path, aspect) {
+    const { photoId, recipe, spotDefaults, loading } = get()
+    if (photoId === null || loading) return
+    const room = MAX_SPOTS - recipe.spots.length
+    if (room <= 0) return set({ error: `A photo can have ${MAX_SPOTS} spots at most.` })
+    const centres = strokeCircles(path, spotDefaults.size, aspect, Math.min(room, 12))
+    if (centres.length === 0) return
+    const spots = centres.map((c) => makeSpot(newSpotId(), c, c, { ...spotDefaults, mode: 'fill' }))
+    set({ selectedSpot: spots[spots.length - 1].id, selectedMask: null, showMask: false })
+    get().live({ spots: [...recipe.spots, ...spots] })
+    await get().commit({ label: 'Paint over to remove', deltaText: null, valueText: `${spots.length} fills` })
+  },
+
   async findDust() {
     const { photoId, recipe, loading } = get()
     if (photoId === null || loading) return 0
@@ -1470,6 +1492,38 @@ export const useDevelop = create<DevelopStore>((set, get) => ({
 
   async autoTone() {
     await applyAuto('Auto tone', ['exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'vibrance', 'saturation'])
+  },
+
+  async applyStyle() {
+    const { photoId } = get()
+    if (photoId === null) return
+    try {
+      const s = await api().styleSuggest(photoId)
+      if (get().photoId !== photoId) return
+      await get().setAndCommit(Object.fromEntries(STYLE_KEYS.map((k) => [k, s[k]])), { label: 'My style', deltaText: null, valueText: null })
+      useStore.getState().say(`In your style, blended from ${s.matched} of your ${s.learnedFrom} edited photos.`)
+    } catch (e) {
+      useStore.getState().say((e as Error).message, true)
+    }
+  },
+
+  async styleMany(ids) {
+    const out = { done: 0, failed: [] as string[] }
+    for (const id of ids) {
+      try {
+        const s = await api().styleSuggest(id)
+        const st = await api().developGet(id)
+        const merged = { ...st.recipe, ...Object.fromEntries(STYLE_KEYS.map((k) => [k, s[k]])) } as Recipe
+        if (recipesEqual(merged, st.recipe)) continue
+        await api().developSave(id, merged, { label: 'My style', deltaText: null, valueText: null })
+        useStore.getState().setEdited(id, !isDefault(merged))
+        out.done++
+      } catch (e) {
+        out.failed.push((e as Error).message)
+        break // the same reason (too few edited photos) would stop every other photo too
+      }
+    }
+    return out
   },
 
   async autoWhiteBalance() {

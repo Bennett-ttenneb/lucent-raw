@@ -406,6 +406,9 @@ pub struct Recipe {
     /// The look the photo starts from before the sliders (see profile_look): "" is the plain one. profile_amount is 0 to 200, 100 as designed.
     pub profile: String,
     pub profile_amount: f32,
+    /// A look from a `.cube` file (`lut:` and a file name), put on last, and how much of it (0 to 100).
+    pub look: String,
+    pub look_amount: f32,
     pub temperature: f32, // -100..100, positive is warmer
     pub tint: f32,        // -100..100, positive is more magenta
     pub exposure: f32,    // -5..5 stops
@@ -457,6 +460,8 @@ impl Default for Recipe {
         Recipe {
             profile: String::new(),
             profile_amount: 100.0,
+            look: String::new(),
+            look_amount: 100.0,
             temperature: 0.0,
             tint: 0.0,
             exposure: 0.0,
@@ -506,6 +511,8 @@ impl Recipe {
         Recipe {
             profile: if profile_look(&self.profile).is_some() || crate::dcp::is_id(&self.profile) { self.profile.clone() } else { String::new() },
             profile_amount: if self.profile_amount.is_finite() { self.profile_amount.clamp(0.0, 200.0) } else { 100.0 },
+            look: if crate::lut::is_id(&self.look) { self.look.clone() } else { String::new() },
+            look_amount: if self.look_amount.is_finite() { self.look_amount.clamp(0.0, 100.0) } else { 100.0 },
             temperature: c(self.temperature, -100.0, 100.0),
             tint: c(self.tint, -100.0, 100.0),
             exposure: c(self.exposure, -5.0, 5.0),
@@ -559,7 +566,13 @@ impl Recipe {
             && self.grading.is_zero()
             && self.calibration.is_zero()
             && self.hsl.is_zero()
+            && !self.has_look()
             && !self.has_profile())
+    }
+
+    /// A look from a .cube file is in use (at an amount that does something).
+    pub fn has_look(&self) -> bool {
+        crate::lut::is_id(&self.look) && self.look_amount > 1e-4
     }
 
     /// A profile other than the plain one is in use (at an amount that does something).
@@ -951,6 +964,8 @@ where
     // a camera profile from a DCP file: its look is put on the light before the curves and sliders
     let camera_look = if r.has_profile() { crate::dcp::get(&r.profile).map(|d| (d, r.profile_amount / 100.0)) } else { None };
 
+    let look = if r.has_look() { crate::lut::get(&r.look).map(|l| (l, r.look_amount / 100.0)) } else { None };
+
     let (w, h) = (img.width() as usize, img.height() as usize);
     let src = img.as_raw();
     let mut out = vec![T::from_f32(0.0); src.len()];
@@ -991,6 +1006,12 @@ where
             }
             if grading {
                 c = grade_pixel(c, &r.grading);
+            }
+            if let Some((l, amount)) = &look {
+                let o = l.apply(c);
+                for k in 0..3 {
+                    c[k] += (o[k] - c[k]) * amount;
+                }
             }
             dp[0] = T::from_f32(c[0] * T::MAX);
             dp[1] = T::from_f32(c[1] * T::MAX);
@@ -3123,5 +3144,47 @@ mod auto_before_after {
             both.save(std::path::Path::new(&out).join(format!("{name}.jpg"))).unwrap();
             println!("{name}: {a:?}");
         }
+    }
+}
+
+#[cfg(test)]
+mod look_tests {
+    use super::*;
+
+    #[test]
+    fn a_cube_look_changes_the_picture_by_its_amount() {
+        let dir = std::env::temp_dir().join(format!("lucent-looks-{}", std::process::id()));
+        crate::lut::set_dir(dir.clone());
+        let mut cube = String::from("LUT_3D_SIZE 2\n");
+        for b in 0..2 {
+            for g in 0..2 {
+                for r in 0..2 {
+                    cube += &format!("{b} {g} {r}\n"); // red and blue swapped
+                }
+            }
+        }
+        let file = dir.join("in").join("Swap.cube");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, cube).unwrap();
+        let id = crate::lut::import(&file).unwrap();
+        let px = image::RgbImage::from_pixel(2, 2, image::Rgb([200, 100, 0]));
+        let full = apply_tone(&px, &Recipe { look: id.clone(), ..Default::default() });
+        assert_eq!(full.get_pixel(0, 0).0, [0, 100, 200]);
+        let half = apply_tone(&px, &Recipe { look: id.clone(), look_amount: 50.0, ..Default::default() });
+        assert_eq!(half.get_pixel(0, 0).0, [100, 100, 100]);
+        assert_eq!(apply_tone(&px, &Recipe { look: id, look_amount: 0.0, ..Default::default() }), px);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_look_id_that_is_not_a_plain_name_is_dropped_and_the_amount_is_kept_in_range() {
+        let r = Recipe { look: "lut:../../secret".into(), look_amount: 900.0, ..Default::default() }.sanitized();
+        assert_eq!((r.look.as_str(), r.look_amount), ("", 100.0));
+        let ok = Recipe { look: "lut:Warm".into(), look_amount: f32::NAN, ..Default::default() }.sanitized();
+        assert_eq!((ok.look.as_str(), ok.look_amount), ("lut:Warm", 100.0));
+        assert!(ok.has_look() && !Recipe::default().has_look());
+        assert!(Recipe { look: "lut:Warm".into(), ..Default::default() }.has_tone_edits());
+        let old: Recipe = serde_json::from_str("{}").unwrap();
+        assert_eq!((old.look.as_str(), old.look_amount), ("", 100.0));
     }
 }

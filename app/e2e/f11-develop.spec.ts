@@ -2284,6 +2284,23 @@ test.describe('F05 develop: colour readout and the spots view', () => {
     expect(r.violations.map((v) => v.id + ': ' + v.nodes.map((n) => n.target.join(' ')).join(' | '))).toEqual([])
   })
 
+  test('SV4 in Fill mode a drag across the picture paints fills along it, as one history step', async ({ page }) => {
+    await openRetouch(page)
+    await spots(page).getByRole('button', { name: 'Spot removal tool' }).click()
+    await spots(page).getByRole('button', { name: 'Fill', exact: true }).click()
+    const layer = page.getByRole('group', { name: 'Spot removal circles' })
+    const b = (await layer.boundingBox())!
+    await page.mouse.move(b.x + b.width * 0.3, b.y + b.height * 0.5)
+    await page.mouse.down()
+    await page.mouse.move(b.x + b.width * 0.5, b.y + b.height * 0.5, { steps: 8 })
+    await page.mouse.move(b.x + b.width * 0.7, b.y + b.height * 0.5, { steps: 8 })
+    await page.mouse.up()
+    await expect(spots(page).getByText('Fill', { exact: true })).not.toHaveCount(0)
+    expect(await spots(page).locator('small', { hasText: 'Fill' }).count()).toBeGreaterThan(2)
+    await page.keyboard.press('Control+z')
+    await expect(spots(page).locator('small', { hasText: 'Fill' })).toHaveCount(0)
+  })
+
   test('RM1 Retouch is a module of its own: spots, red eye and faces are there and no longer in Develop', async ({ page }) => {
     await openDevelop(page)
     const tools = ['Spot removal tool', 'Red eye tool', 'Mark face']

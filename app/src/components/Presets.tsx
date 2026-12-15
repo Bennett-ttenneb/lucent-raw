@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useState } from 'react'
+import { api } from '../lib/api'
 import { useDevelop } from '../lib/develop'
 import { useStore } from '../lib/store'
 import { ADAPTIVE_PRESETS, ALL_GROUPS, DEFAULT_COPY_GROUPS, SETTING_GROUPS, changedGroups, isBuiltin } from '../lib/presets'
@@ -166,6 +167,18 @@ export function PresetsPanel() {
   const hideAi = usePrefs((s) => s.hideAi)
   const busy = useDevelop((s) => s.selecting || s.loading || s.photoId === null)
   const [creating, setCreating] = useState(false)
+  const [note, setNote] = useState<{ text: string; bad: boolean } | null>(null)
+  const importFiles = async () => {
+    try {
+      const r = await api().presetImport()
+      if (!r) return
+      await useDevelop.getState().loadPresets()
+      const bad = r.failed.length > 0
+      setNote({ text: `Imported ${r.imported} ${r.imported === 1 ? 'preset' : 'presets'}.${bad ? ` Not imported: ${r.failed.join(' ')}` : ''}`, bad })
+    } catch (e) {
+      setNote({ text: (e as Error).message, bad: true })
+    }
+  }
   useEffect(() => {
     void useDevelop.getState().loadPresets()
   }, [])
@@ -177,11 +190,21 @@ export function PresetsPanel() {
     <Panel
       title="Presets"
       action={
-        <button type="button" className="btn sm ghost" onClick={() => setCreating(true)} aria-label="New preset">
-          + New
-        </button>
+        <span className="row">
+          <button type="button" className="btn sm ghost" onClick={() => void importFiles()} aria-label="Import presets" title="Take in Lightroom or Camera Raw presets (.xmp, .lrtemplate)">
+            Import
+          </button>
+          <button type="button" className="btn sm ghost" onClick={() => setCreating(true)} aria-label="New preset">
+            + New
+          </button>
+        </span>
       }
     >
+      {note && (
+        <p className={note.bad ? 'err' : 'hint'} role="status">
+          {note.text}
+        </p>
+      )}
       <div className="preset-scroll">
       {groups.map(([group, list]) => (
         <fieldset key={group} className="sgroup">

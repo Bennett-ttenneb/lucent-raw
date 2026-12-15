@@ -661,3 +661,13 @@ html[data-lights="dim"] .app, html[data-lights="dim"] .main, html[data-lights="d
 .edge-tab:hover,.edge-tab:focus-visible{opacity:1;color:var(--color-text)}
 .edge-tab.left{left:0;border-radius:0 6px 6px 0}
 .edge-tab.right{right:0;border-radius:6px 0 0 6px}
+.job-tray{position:fixed;right:16px;bottom:16px;z-index:40;width:320px;max-height:60vh;overflow:auto;display:flex;flex-direction:column;gap:8px}
+.job{background:var(--color-chrome);color:var(--color-text);padding:10px 12px;border-radius:var(--radius-md);box-shadow:var(--shadow-pop);font-size:var(--text-sm-size);display:flex;flex-direction:column;gap:6px}
+.job-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.job p{margin:0}
+.marks{position:absolute;left:12px;bottom:10px;display:flex;gap:10px;align-items:center;padding:var(--space-3) var(--space-5);border-radius:var(--radius-md);background:color-mix(in srgb, var(--color-chrome) 60%, transparent);color:var(--color-text-on-canvas);font-size:var(--text-overlay-size);font-weight:600;pointer-events:none}
+.marks-stars{color:#f2c744;letter-spacing:2px}
+.marks-flag.reject{color:#ff8a8a}
+.marks-label{width:12px;height:12px;border-radius:50%;background:#888}
+.marks-label[data-label="red"]{background:#e5534b}.marks-label[data-label="yellow"]{background:#e8c53b}.marks-label[data-label="green"]{background:#4caf6a}.marks-label[data-label="blue"]{background:#4a8df0}.marks-label[data-label="purple"]{background:#a074d6}
+.basic-actions{flex-wrap:nowrap}.basic-actions .btn{padding-inline:8px;white-space:nowrap;min-width:0}

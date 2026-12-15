@@ -536,6 +536,10 @@ impl Catalog {
         }
         conn.execute_batch("create table if not exists book(id integer primary key, name text not null, json text not null, updated integer not null default 0);")
             .map_err(|e| format!("book table: {e}"))?;
+        conn.execute_batch("create table if not exists cull_cache(photo_id integer primary key references photo(id) on delete cascade, stamp text not null, json text not null);")
+            .map_err(|e| format!("cull cache table: {e}"))?;
+        conn.execute_batch("create table if not exists style_feature(photo_id integer primary key references photo(id) on delete cascade, feat text not null);")
+            .map_err(|e| format!("style table: {e}"))?;
         conn.execute(
             "insert into collection(name, kind) select 'Quick Collection', 'quick'
              where not exists (select 1 from collection where kind = 'quick')",
@@ -2830,6 +2834,104 @@ impl Catalog {
     }
 
     // ---- presets and snapshots ----------------------------------------------------
+
+    /// What a scan of these photos measured last time, with the stamp of the preview it measured (so a changed preview is measured again).
+    pub fn cull_cache_get(&self, ids: &[i64]) -> Result<std::collections::HashMap<i64, (String, crate::cull::Metrics)>, String> {
+        let mut out = std::collections::HashMap::new();
+        let mut st = self.conn.prepare("select stamp, json from cull_cache where photo_id = ?1").map_err(|e| e.to_string())?;
+        for id in ids {
+            if let Some((stamp, json)) = st.query_row([id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))).optional().map_err(|e| e.to_string())? {
+                if let Ok(m) = serde_json::from_str(&json) {
+                    out.insert(*id, (stamp, m));
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    pub fn cull_cache_put(&mut self, rows: &[(i64, String, crate::cull::Metrics)]) -> Result<(), String> {
+        let tx = self.conn.transaction().map_err(|e| e.to_string())?;
+        for (id, stamp, m) in rows {
+            let json = serde_json::to_string(m).map_err(|e| e.to_string())?;
+            tx.execute("insert or replace into cull_cache(photo_id, stamp, json) values (?1, ?2, ?3)", params![id, stamp, json]).map_err(|e| e.to_string())?;
+        }
+        tx.commit().map_err(|e| e.to_string())
+    }
+
+    /// Edited photos whose fingerprint has not been kept yet (the most recently edited first, at most 3000 in all).
+    pub fn style_todo(&self) -> Result<Vec<i64>, String> {
+        let mut st = self
+            .conn
+            .prepare("select d.photo_id from develop_settings d where d.photo_id not in (select photo_id from style_feature) order by d.edited_at desc limit 3000")
+            .map_err(|e| e.to_string())?;
+        let rows = st.query_map([], |r| r.get::<_, i64>(0)).map_err(|e| e.to_string())?.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
+        Ok(rows)
+    }
+
+    pub fn style_feature_put(&self, id: i64, feat: &crate::style::Feat) -> Result<(), String> {
+        let json = serde_json::to_string(feat).map_err(|e| e.to_string())?;
+        self.conn.execute("insert or replace into style_feature(photo_id, feat) values (?1, ?2)", params![id, json]).map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
+    /// The edited photos with a kept fingerprint and at least one learned slider moved, leaving out photo `except`.
+    pub fn style_training(&self, except: i64) -> Result<Vec<crate::style::Sample>, String> {
+        let mut st = self
+            .conn
+            .prepare("select d.settings_json, f.feat from develop_settings d join style_feature f on f.photo_id = d.photo_id where d.photo_id != ?1 order by d.edited_at desc limit 3000")
+            .map_err(|e| e.to_string())?;
+        let rows = st
+            .query_map([except], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+            .map_err(|e| e.to_string())?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| e.to_string())?;
+        let mut out = vec![];
+        for (rj, fj) in rows {
+            let (Ok(r), Ok(feat)) = (serde_json::from_str::<Recipe>(&rj), serde_json::from_str::<crate::style::Feat>(&fj)) else { continue };
+            let params = crate::style::params_of(&r.sanitized());
+            if params.iter().any(|v| *v != 0.0) {
+                out.push(crate::style::Sample { feat, params });
+            }
+        }
+        Ok(out)
+    }
+
+    /// Every photo with its rating, flag, label, details, camera settings and keywords, as rows of a CSV file anyone can open: the
+    /// catalog without the catalog. A cell that a spreadsheet would read as a formula gets a quote mark in front of it.
+    pub fn export_listing(&self, file: &Path) -> Result<usize, String> {
+        let mut st = self
+            .conn
+            .prepare(
+                "select p.id, p.base_name, p.ext, p.copy_name, p.rating, p.flag, p.color_label, p.captured_local, p.width, p.height,
+                        e.make, e.model, e.lens, e.iso, e.aperture, e.shutter_s, e.focal_mm,
+                        i.title, i.caption, i.creator, i.copyright,
+                        (select group_concat(k.name, '; ') from photo_keyword pk join keyword k on k.id = pk.keyword_id where pk.photo_id = p.id),
+                        (select count(*) from develop_settings d where d.photo_id = p.id)
+                 from photo p left join exif e on e.photo_id = p.id left join iptc i on i.photo_id = p.id order by p.id",
+            )
+            .map_err(|e| e.to_string())?;
+        let cell = |v: Option<String>| -> String {
+            let v = v.unwrap_or_default();
+            let v = if v.starts_with(['=', '+', '-', '@', '\t', '\r']) { format!("'{v}") } else { v };
+            format!("\"{}\"", v.replace('"', "\"\""))
+        };
+        let mut out = String::from("\u{FEFF}File,Virtual copy,Rating,Flag,Colour label,Captured,Width,Height,Camera make,Camera model,Lens,ISO,Aperture,Shutter (s),Focal length (mm),Title,Caption,Creator,Copyright,Keywords,Edited\r\n");
+        let mut rows = st.query([]).map_err(|e| e.to_string())?;
+        let mut n = 0;
+        while let Some(r) = rows.next().map_err(|e| e.to_string())? {
+            let id: i64 = r.get(0).map_err(|e| e.to_string())?;
+            let text = |i: usize| -> Option<String> { r.get_ref(i).ok().and_then(|v| match v { rusqlite::types::ValueRef::Null => None, rusqlite::types::ValueRef::Integer(x) => Some(x.to_string()), rusqlite::types::ValueRef::Real(x) => Some(x.to_string()), rusqlite::types::ValueRef::Text(t) => Some(String::from_utf8_lossy(t).into_owned()), _ => None }) };
+            let flag = match text(5).as_deref() { Some("1") => "Pick", Some("-1") => "Reject", _ => "" };
+            let path = self.photo_path(id).map(|p| p.to_string_lossy().into_owned()).ok();
+            let edited = if text(22).as_deref() == Some("0") { "" } else { "yes" };
+            let fields = [path, text(3), text(4), Some(flag.to_string()), text(6), text(7), text(8), text(9), text(10), text(11), text(12), text(13), text(14), text(15), text(16), text(17), text(18), text(19), text(20), text(21), Some(edited.to_string())];
+            out += &fields.into_iter().map(cell).collect::<Vec<_>>().join(",");
+            out += "\r\n";
+            n += 1;
+        }
+        fs::write(file, out).map_err(|e| e.to_string())?;
+        Ok(n)
+    }
 
     pub fn preset_list(&self) -> Result<Vec<PresetRow>, String> {
         let mut st = self

@@ -37,7 +37,7 @@ pub struct LocalAdjust {
     pub noise: f32,     // 0..100, luminance noise reduction
     /// 0..100: how much the part under the mask is blurred (up to a blur about 1% of the picture's long edge across), for a lens blur
     pub blur: f32,
-    /// The look of the blur: 0 is the plain soft blur, 1 to 8 the shapes in `bokeh::SHAPES`
+    /// The look of the blur: 0 is the plain soft blur, 1 to 10 the shapes in `bokeh::SHAPES`
     pub blur_shape: f32,
     /// 0..100: how much bright points stay bright shapes in the blur
     pub blur_glow: f32,
@@ -65,7 +65,7 @@ impl LocalAdjust {
             sharpness: c(self.sharpness, 0.0, 100.0),
             noise: c(self.noise, 0.0, 100.0),
             blur: c(self.blur, 0.0, 100.0),
-            blur_shape: c(self.blur_shape, 0.0, 8.0).round(),
+            blur_shape: c(self.blur_shape, 0.0, (crate::bokeh::SHAPES.len() - 1) as f32).round(),
             blur_glow: c(self.blur_glow, 0.0, 100.0),
         }
     }

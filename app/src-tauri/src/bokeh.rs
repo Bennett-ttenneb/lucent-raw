@@ -7,7 +7,10 @@
 use image::RgbImage;
 
 /// The shapes, by number (the number is what is kept in the recipe). 0 is the plain gaussian blur and is not made here.
-pub const SHAPES: [&str; 9] = ["Smooth", "Round disc", "Soap bubble", "Ring", "Pentagon", "Hexagon", "Octagon", "Star", "Heart"];
+pub const SHAPES: [&str; 11] = ["Smooth", "Round disc", "Soap bubble", "Ring", "Pentagon", "Hexagon", "Octagon", "Star", "Heart", "Cat's eye", "Swirly"];
+
+/// The shapes from this number on depend on where in the picture the point of light is (a lens clips its opening towards the corners).
+const FIRST_POSITIONAL: u8 = 9;
 
 fn srgb_to_linear(v: f32) -> f32 {
     if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
@@ -49,12 +52,34 @@ fn opening(shape: u8, dx: f32, dy: f32, r: f32) -> f32 {
     }
 }
 
-/// The picture with its light spread into `shape` (1 to 8) with a radius of `radius` pixels. `glow` (0 to 1) makes bright points
+/// How much the opening lets through for a point of light at (u, v), each from -1 (left, top) to 1 (right, bottom) from the middle of the
+/// picture. Cat's eye: the round opening is cut by a second one pushed towards the corner, so the spot is narrow across the picture's
+/// radius. Swirly: the spot is stretched round the middle, more the further out it is, so the background seems to turn.
+fn positional(shape: u8, u: f32, v: f32, dx: f32, dy: f32, r: f32) -> f32 {
+    let edge = |boundary: f32, d: f32| ((boundary - d) * r + 0.5).clamp(0.0, 1.0);
+    let len = (u * u + v * v).sqrt().max(1e-4);
+    let rho = (len / std::f32::consts::SQRT_2).clamp(0.0, 1.0);
+    let (nx, ny) = (u / len, v / len); // away from the middle
+    if shape == 9 {
+        let (ox, oy) = (nx * 0.9 * rho, ny * 0.9 * rho);
+        let d1 = (dx * dx + dy * dy).sqrt();
+        let d2 = ((dx - ox).powi(2) + (dy - oy).powi(2)).sqrt();
+        edge(1.0, d1) * edge(1.0, d2)
+    } else {
+        let radial = dx * nx + dy * ny;
+        let round = -dx * ny + dy * nx;
+        let b = 1.0 - 0.62 * rho; // the shape's width along the radius
+        let d = (round * round + (radial / b) * (radial / b)).sqrt();
+        edge(1.0, d)
+    }
+}
+
+/// The picture with its light spread into `shape` (1 to 10) with a radius of `radius` pixels. `glow` (0 to 1) makes bright points
 /// stand out as bright shapes. Shape 0, or a radius under a pixel and a half, is a plain blur.
 /// `source` (one value 0..1 for each pixel of `img`) says how much each pixel may feed the blur: a pixel that is not covered by the
 /// mask does not spread its light into the ones that are, which is what stops a bright subject from leaving a halo in a blurred background.
 pub fn blur(img: &RgbImage, radius: f32, shape: u8, glow: f32, source: Option<&[f32]>) -> RgbImage {
-    if shape == 0 || shape > 8 || radius < 1.5 {
+    if shape == 0 || shape > SHAPES.len() as u8 - 1 || radius < 1.5 {
         return if radius < 0.3 { img.clone() } else { image::imageops::blur(img, radius * 0.5) };
     }
     let (w0, h0) = img.dimensions();
@@ -84,6 +109,9 @@ pub fn blur(img: &RgbImage, radius: f32, shape: u8, glow: f32, source: Option<&[
     let mut taps: Vec<(i32, i32, f32)> = Vec::new();
     for ky in -half..=half {
         for kx in -half..=half {
+            if shape >= FIRST_POSITIONAL {
+                continue;
+            }
             let v = opening(shape, kx as f32 / r, ky as f32 / r, r);
             if v > 0.001 {
                 taps.push((kx, ky, v));
@@ -106,6 +134,32 @@ pub fn blur(img: &RgbImage, radius: f32, shape: u8, glow: f32, source: Option<&[
                     let y = (ci * rows_per + ry) as i32;
                     for x in 0..w as i32 {
                         let mut acc = [0f32; 4];
+                        if shape >= FIRST_POSITIONAL {
+                            let (u, vv) = ((x as f32 + 0.5) / w as f32 * 2.0 - 1.0, (y as f32 + 0.5) / h as f32 * 2.0 - 1.0);
+                            let mut spread = 0.0f32;
+                            for ky in -half..=half {
+                                for kx in -half..=half {
+                                    let v = positional(shape, u, vv, kx as f32 / r, ky as f32 / r, r);
+                                    if v > 0.001 {
+                                        let i = ((y + ky).clamp(0, h as i32 - 1) as usize) * w + (x + kx).clamp(0, w as i32 - 1) as usize;
+                                        for c in 0..4 {
+                                            acc[c] += planes[c][i] * v;
+                                        }
+                                        spread += v;
+                                    }
+                                }
+                            }
+                            acc[3] /= spread.max(1e-6); // as the shapes that are the same everywhere, whose weights add up to 1
+                            if acc[3] >= 1e-4 {
+                                for c in 0..3 {
+                                    row[x as usize * 3 + c] = (linear_to_srgb(acc[c] / spread.max(1e-6) / acc[3]) * 255.0 + 0.5) as u8;
+                                }
+                            } else {
+                                let p = small.get_pixel(x as u32, y as u32);
+                                row[x as usize * 3..x as usize * 3 + 3].copy_from_slice(&p.0);
+                            }
+                            continue;
+                        }
                         for &(kx, ky, v) in taps.iter() {
                             let i = ((y + ky).clamp(0, h as i32 - 1) as usize) * w + (x + kx).clamp(0, w as i32 - 1) as usize;
                             for c in 0..4 {
@@ -193,10 +247,38 @@ mod tests {
         let (a, b) = (hex.get_pixel(60 + 19, 60)[0] as i32, hex.get_pixel(60, 60 + 19)[0] as i32);
         assert_ne!(a, b);
         // every shape runs and keeps the picture's size; shape 0 and a tiny radius are the plain blur
-        for s in 0..=8 {
+        for s in 0..SHAPES.len() as u8 {
             assert_eq!(blur(&img, 10.0, s, 0.5, None).dimensions(), img.dimensions());
         }
         assert_eq!(blur(&img, 0.1, 1, 0.5, None), img);
+    }
+
+    /// How far the lit area spreads (in pixels) to the sides and up and down, for a bright dot put at (cx, cy) of a 200 x 200 picture.
+    fn spread_of(shape: u8, cx: u32, cy: u32) -> (usize, usize) {
+        let mut i = RgbImage::from_pixel(200, 200, Rgb([10, 10, 10]));
+        for y in cy - 3..cy + 3 {
+            for x in cx - 3..cx + 3 {
+                i.put_pixel(x, y, Rgb([255, 255, 255]));
+            }
+        }
+        let b = blur(&i, 24.0, shape, 0.5, None);
+        let lit = |x: u32, y: u32| b.get_pixel(x, y)[0] > 40;
+        let across = (0..200u32).filter(|x| lit(*x, cy)).count();
+        let up_down = (0..200u32).filter(|y| lit(cx, *y)).count();
+        (across, up_down)
+    }
+
+    #[test]
+    fn cat_eye_and_swirly_shapes_are_narrow_across_the_radius_at_the_edge_and_round_in_the_middle() {
+        for shape in [9u8, 10] {
+            // far to the right of the middle, the radius runs left to right: the spot is narrower that way than up and down
+            let (across, up_down) = spread_of(shape, 160, 100);
+            assert!(across + 6 < up_down, "shape {shape}: across {across}, up and down {up_down}");
+            // at the middle there is no direction to prefer
+            let (a, u) = spread_of(shape, 100, 100);
+            assert!((a as i32 - u as i32).abs() <= 3, "shape {shape} in the middle: {a} against {u}");
+        }
+        assert_eq!(blur(&dot(), 10.0, 9, 0.5, None).dimensions(), (120, 120));
     }
 
     #[test]

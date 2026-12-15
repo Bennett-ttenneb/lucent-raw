@@ -87,6 +87,21 @@ export function CatalogsDialog() {
       setCare((c) => ({ ...c, working: null, error: (e as Error).message }))
     }
   }
+  const [listed, setListed] = useState<string | null>(null)
+  const exportList = async () => {
+    const where = await api().pickFolder('Choose the folder for the list')
+    if (!where) return
+    setListed(null)
+    setCare((c) => ({ ...c, working: 'backup', error: null }))
+    try {
+      const r = await api().catalogExportListing(where)
+      setListed(`Wrote a list of ${r.count} photos to ${r.file}. Any spreadsheet program opens it.`)
+    } catch (e) {
+      setCare((c) => ({ ...c, error: (e as Error).message }))
+    } finally {
+      setCare((c) => ({ ...c, working: null }))
+    }
+  }
   const reminderDays = usePrefs((s) => s.reminderDays)
   const stale = backupDue(care.last, reminderDays)
 
@@ -301,6 +316,9 @@ export function CatalogsDialog() {
             <button type="button" className="btn" disabled={busy || care.working !== null} onClick={() => void backUp()}>
               {care.working === 'backup' ? 'Backing up…' : 'Back up…'}
             </button>
+            <button type="button" className="btn" disabled={busy || care.working !== null} onClick={() => void exportList()} title="A plain CSV list of every photo with its stars, flags, details, camera settings and keywords">
+              Export a list…
+            </button>
             <button type="button" className="btn" disabled={busy || care.working !== null} onClick={() => void check()}>
               {care.working === 'check' ? 'Checking…' : 'Check for problems'}
             </button>
@@ -308,6 +326,7 @@ export function CatalogsDialog() {
               {care.working === 'optimize' ? 'Optimizing…' : 'Optimize'}
             </button>
           </div>
+          {listed && <p role="status">{listed}</p>}
           {care.optimized && (
             <p role="status">
               Optimized: the catalog was {(care.optimized.before / 1_000_000).toFixed(1)} MB and is now {(care.optimized.after / 1_000_000).toFixed(1)} MB. Nothing in it changed.

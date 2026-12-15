@@ -1,6 +1,7 @@
 ﻿import { useStore } from '../lib/store'
 import { exposureLine } from '../lib/format'
 import { Thumb } from './Thumb'
+import { Marks } from './Marks'
 
 const LIMIT_WITHOUT_SELECTION = 6
 
@@ -34,6 +35,7 @@ export function Survey() {
             {p.name}
             <small>{exposureLine(p)}</small>
           </figcaption>
+          <Marks photo={p} />
           {selected.size >= 2 && (
             <button
               className="btn sm survey-x"

@@ -38,14 +38,27 @@ Thank you for trying Lucent Raw. This is an early version (0.1). It is a RAW pho
 - **Windows.** Windows 10 or 11, 64-bit, with Microsoft's WebView2 (already on Windows 11 and on up-to-date Windows 10).
 - **Linux.** 64-bit, with WebKitGTK 4.1 (the builds are made on Ubuntu 22.04, so use that or newer). Print and display profiles do not work on Linux.
 
-## New in this build (Beta 7)
+## New in this build (Beta 8)
+
+- **My style.** Press **My style** in Develop's Basic panel (or in Quick Develop for many photos) and the program chooses the sliders the way you usually would, learned from the photos you have already edited (it needs 15). It runs on your computer. It is a starting point, not a finished edit, and it only learns from the main sliders (tone, presence, colour), not crops, masks or spots. **Please tell us whether it feels like you.**
+- **Paint over it to remove it.** In Retouch, with the Spot tool on Fill, drag across what you want gone and Fill circles are laid along the stroke (one step in History).
+- **Looks from .cube files.** Develop > Look > **Add a look…** takes in a `.cube` colour table (the open format free look packs and other editors use) and puts it on last, with an amount slider.
+- **Presets from Lightroom.** Presets panel > **Import** takes in `.xmp` and `.lrtemplate` presets (tone, presence, colour mixer and tone curve; the rest is left out).
+- **Background work.** **Export in the background** and **Run in the background** (merges, AI Denoise) close the window and work while you keep editing; a tray at the bottom right shows progress. One job runs at a time.
+- **A plain list of your catalog.** File > Catalogs > **Export a list…** writes a CSV of every photo with stars, flags, details, camera settings and keywords.
+- **Stars and flags on the big picture** (single photo and Survey), also with the lights out.
+- **Cat's eye and Swirly** bokeh shapes (the spots get narrower, or turn round the middle, towards the corners).
+- **Culling remembers** what it measured, so scanning a shoot a second time is quick.
+- Not in this build: stopping an export that has started, real shutter control for tethering (use the watched folder), learning crops and masks in My style.
+
+## Before that (Beta 7)
 
 - **Relight.** A new **Relight** tab adds up to four virtual lights after the photo was taken. Each has brightness (a negative one darkens), position, height, reach and colour. **Drag a light on the photo** to place it (or use the arrow keys when it is selected); the ring shows how far it reaches. **Measure depth** lets the light follow the shapes in the photo, with a **3D shape** slider. It shades the picture: it cannot make an object cast a shadow. It goes into exports.
 - **Lens blur (fake bokeh).** In Develop > Masks, **Blur the background** finds the subject and blurs everything else. The blur can be a plain blur or the shape of a lens opening: round disc, soap bubble, ring, pentagon, hexagon, octagon, star or heart, with a **Highlight glow** slider that keeps bright points bright. The subject no longer leaves a pale halo in the blurred background. If the subject finder takes in something in the background (a big logo, say), that stays sharp; edit the mask to fix it.
 - **16-bit export.** In Export, with the format set to PNG or TIFF, **Bits per colour** can be 16 bit. RAW photos are developed at full 16-bit depth. Turning, lens fixes, crop, size, colour and tone are made in 16 bits. Masks, Relight, detail, effects, sharpening, the watermark, AI Denoise and AI enlarging are made in 8 bits and only their change is added, so they can still show faint steps where they work. Files are twice the size.
 - **Faster first use of the AI tools.** The depth and subject models start loading when you open the Relight tab or move to the Masks buttons, so the first press does not wait several seconds.
 - **A "what computer you need" section** (above) with times measured on an old laptop.
-- Not in this build: dragging a light is on the picture only at the fitted size (not at 100%), cat's-eye and swirly bokeh shapes, a 16-bit picture on screen.
+- Not in that build: dragging a light is on the picture only at the fitted size (not at 100%), a 16-bit picture on screen.
 
 ## Before that (Beta 6)
 

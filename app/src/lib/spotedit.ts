@@ -47,5 +47,31 @@ export function fallbackSource(at: Pt, size: number, aspect: number): Pt {
   return [at[0] + gap < 0.97 ? at[0] + gap : Math.max(0.03, at[0] - gap), at[1]]
 }
 
+/**
+ * Circles for a stroke painted over something to remove: points along the path (fractions of the picture's width and height), a little
+ * less than one diameter apart so the fills overlap, never more than `most`. A stroke too long for that gets wider spacing instead.
+ */
+export function strokeCircles(path: Pt[], size: number, aspect: number, most: number): Pt[] {
+  if (path.length === 0 || most < 1) return []
+  const wu = aspect >= 1 ? 1 : aspect // width and height in units of the long edge
+  const hu = aspect >= 1 ? 1 / aspect : 1
+  let length = 0
+  for (let i = 1; i < path.length; i++) length += Math.hypot((path[i][0] - path[i - 1][0]) * wu, (path[i][1] - path[i - 1][1]) * hu)
+  const step = Math.max(size * 0.6, most > 1 ? length / (most - 1) : Infinity)
+  const out: Pt[] = [path[0]]
+  let next = step
+  let walked = 0
+  for (let i = 1; i < path.length; i++) {
+    const seg = Math.hypot((path[i][0] - path[i - 1][0]) * wu, (path[i][1] - path[i - 1][1]) * hu)
+    while (seg > 0 && walked + seg >= next && out.length < most) {
+      const t = (next - walked) / seg
+      out.push([path[i - 1][0] + (path[i][0] - path[i - 1][0]) * t, path[i - 1][1] + (path[i][1] - path[i - 1][1]) * t])
+      next += step
+    }
+    walked += seg
+  }
+  return out
+}
+
 let counter = 0
 export const newSpotId = () => `s${Date.now().toString(36)}${(counter++).toString(36)}${Math.random().toString(36).slice(2, 6)}`

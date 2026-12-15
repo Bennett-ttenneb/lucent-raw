@@ -2,7 +2,7 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Lucent Raw",
   "mainBinaryName": "Lucent Raw",
-  "version": "0.1.0-beta7",
+  "version": "0.1.0-beta8",
   "identifier": "app.penumbra.dev",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -31,7 +31,7 @@
     "targets": ["nsis"],
     "publisher": "Lucent Raw",
     "shortDescription": "RAW photo editor and organiser you pay for once",
-    "windows": { "nsis": { "headerImage": "icons/installer/header.bmp", "sidebarImage": "icons/installer/sidebar.bmp", "installerIcon": "icons/icon.ico", "installMode": "currentUser", "displayLanguageSelector": false, "languages": ["English"] } },
+    "windows": { "nsis": { "headerImage": "icons/installer/header.bmp", "sidebarImage": "icons/installer/sidebar.bmp", "installerIcon": "icons/icon.ico", "uninstallerIcon": "icons/installer/uninstall.ico", "installMode": "currentUser", "displayLanguageSelector": false, "languages": ["English"] } },
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"]
   }
 }

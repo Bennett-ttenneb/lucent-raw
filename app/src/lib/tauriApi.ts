@@ -86,6 +86,7 @@ export const tauriApi: Api = {
     return typeof r === 'string' ? r : null
   },
   catalogBackup: (destination) => call('catalog_backup', { destination }),
+  catalogExportListing: (destination) => call('catalog_export_listing', { destination }),
   perfGet: () => call('perf_get'),
   perfSet: (threads) => call('perf_set', { threads }),
   openInEditor: (path, editor) => call('open_in_editor', { path, editor }),
@@ -103,6 +104,11 @@ export const tauriApi: Api = {
     const r = await open({ multiple: false, title: 'Choose a camera profile (.dcp)', filters: [{ name: 'Camera profiles', extensions: ['dcp'] }] })
     return typeof r === 'string' ? call('dcp_import', { path: r }) : null
   },
+  lookChoose: async () => {
+    const r = await open({ multiple: false, title: 'Choose a look (.cube)', filters: [{ name: 'Looks (.cube)', extensions: ['cube'] }] })
+    return typeof r === 'string' ? call('look_import', { path: r }) : null
+  },
+  lookList: () => call('look_list'),
   lensProfileFind: (id) => call('lens_profile_find', { id }),
   lensProfileSearch: (id, query) => call('lens_profile_search', { id, query }),
   lensProfileUse: (id, name) => call('lens_profile_use', { id, name }),
@@ -194,9 +200,25 @@ export const tauriApi: Api = {
     return typeof r === 'string' ? r : null
   },
   developAuto: (id) => call('develop_auto', { id }),
+  styleSuggest: (id) => call('style_suggest', { id }),
   developFindDust: (id, recipe) => call('develop_find_dust', { id, recipe }),
   developSpotSource: (id, x, y, size) => call('develop_spot_source', { id, x, y, size }),
   presetList: () => call('preset_list'),
+  presetImport: async () => {
+    const r = await open({ multiple: true, title: 'Choose preset files', filters: [{ name: 'Lightroom and Camera Raw presets', extensions: ['xmp', 'lrtemplate'] }] })
+    if (!r) return null
+    let imported = 0
+    const failed: string[] = []
+    for (const path of Array.isArray(r) ? r : [r]) {
+      try {
+        await call('preset_import', { path })
+        imported++
+      } catch (e) {
+        failed.push(`${path.split(/[\\/]/).pop()}: ${typeof e === 'string' ? e : (e as Error).message}`)
+      }
+    }
+    return { imported, failed }
+  },
   presetCreate: (name, group, groups, recipe) => call('preset_create', { name, group, groups, recipe }),
   presetRename: (id, name) => call('preset_rename', { id, name }),
   presetDelete: (id) => call('preset_delete', { id }),

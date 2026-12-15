@@ -44,6 +44,69 @@ export function ProfileRow() {
   )
 }
 
+/** A look from a .cube file (the open 3D colour table format): chosen from the ones taken in, or one more from the computer. */
+export function LookRow() {
+  const look = useDevelop((s) => s.recipe.look)
+  const amount = useDevelop((s) => s.recipe.lookAmount)
+  const [items, setItems] = useState<DcpItem[]>([])
+  const [problem, setProblem] = useState<string | null>(null)
+  useEffect(() => {
+    void api().lookList().then(setItems).catch(() => undefined)
+  }, [])
+  const choose = (id: string) => void useDevelop.getState().setAndCommit({ look: id }, { label: id ? 'Look' : 'Remove look', deltaText: null, valueText: id ? id.slice(4) : null })
+  const add = async () => {
+    setProblem(null)
+    try {
+      const it = await api().lookChoose()
+      if (!it) return
+      setItems(await api().lookList())
+      choose(it.id)
+    } catch (e) {
+      setProblem(typeof e === 'string' ? e : (e as Error).message)
+    }
+  }
+  return (
+    <fieldset className="sgroup">
+      <legend>Look</legend>
+      <div className="row">
+        <select className="field" aria-label="Look" value={look} onChange={(e) => choose(e.target.value)}>
+          <option value="">None</option>
+          {items.map((i) => (
+            <option key={i.id} value={i.id}>
+              {i.label}
+            </option>
+          ))}
+          {look !== '' && !items.some((i) => i.id === look) && <option value={look}>{look.slice(4)} (file missing)</option>}
+        </select>
+        <button type="button" className="btn sm" onClick={() => void add()} title="Take in a .cube look from your computer">
+          Add a look…
+        </button>
+      </div>
+      {look !== '' && (
+        <SliderRow
+          id="look-amount"
+          label="Look amount"
+          value={amount}
+          min={0}
+          max={100}
+          step={1}
+          digits={0}
+          neutral={100}
+          onLive={(v) => useDevelop.getState().live({ lookAmount: v })}
+          onCommit={() => void useDevelop.getState().commit({ label: 'Look amount', deltaText: null, valueText: String(Math.round(useDevelop.getState().recipe.lookAmount)) })}
+          onReset={() => void useDevelop.getState().setAndCommit({ lookAmount: 100 }, { label: 'Reset look amount', deltaText: null, valueText: '100' })}
+        />
+      )}
+      {problem && (
+        <p className="err" role="alert">
+          {problem}
+        </p>
+      )}
+      <p className="hint">A .cube file is the open colour-table format other editors and free look packs use. It is put on last, after your sliders.</p>
+    </fieldset>
+  )
+}
+
 function ProfileBrowser({ open, onClose }: { open: boolean; onClose: () => void }) {
   const photoId = useDevelop((s) => s.photoId)
   const recipe = useDevelop((s) => s.recipe)

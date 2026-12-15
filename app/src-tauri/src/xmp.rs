@@ -277,15 +277,33 @@ fn list(descs: &[Node], ns: &str, name: &str) -> Vec<String> {
     out
 }
 
-/// Lightroom's `crs:` settings, as far as they are understood here.
-fn read_crs(descs: &[Node]) -> Option<Crs> {
-    let num = |name: &str| simple(descs, NS_CRS, name).and_then(|v| v.trim().trim_start_matches('+').parse::<f32>().ok()).filter(|v| v.is_finite());
+/// The tone, presence, colour mixer and curve settings, read through `num` (a setting's name to its number) and the curve's points
+/// ("x, y" pairs from 0 to 255). Shared by sidecars, `.xmp` presets and `.lrtemplate` presets, which all use Adobe's names.
+pub fn crs_from_values(num: &dyn Fn(&str) -> Option<f32>, points: Vec<[f32; 2]>) -> Crs {
     let mut c = Crs { exposure: num("Exposure2012"), contrast: num("Contrast2012"), highlights: num("Highlights2012"), shadows: num("Shadows2012"), whites: num("Whites2012"), blacks: num("Blacks2012"), texture: num("Texture"), clarity: num("Clarity2012"), dehaze: num("Dehaze"), vibrance: num("Vibrance"), saturation: num("Saturation"), ..Default::default() };
     for (i, colour) in ["Red", "Orange", "Yellow", "Green", "Aqua", "Blue", "Purple", "Magenta"].iter().enumerate() {
         c.hue[i] = num(&format!("HueAdjustment{colour}"));
         c.sat[i] = num(&format!("SaturationAdjustment{colour}"));
         c.lum[i] = num(&format!("LuminanceAdjustment{colour}"));
     }
+    if points.len() >= 2 {
+        let inner: Vec<[f32; 2]> = points.iter().copied().filter(|p| p[0] > 0.0 && p[0] < 255.0).collect();
+        let straight = inner.iter().all(|p| (p[0] - p[1]).abs() < 0.5);
+        c.curve = Some(if straight { vec![] } else { inner });
+    }
+    c
+}
+
+/// A preset's name from an `.xmp` preset (`crs:Name`), when it has one.
+pub fn preset_name(xml: &str) -> Option<String> {
+    let doc = Document::parse_with_options(xml.trim_start_matches('\u{FEFF}'), ParsingOptions { allow_dtd: false, nodes_limit: 200_000, ..Default::default() }).ok()?;
+    let descs: Vec<Node> = doc.descendants().filter(|n| n.is_element() && n.tag_name().namespace() == Some(NS_RDF) && n.tag_name().name() == "Description").collect();
+    simple(&descs, NS_CRS, "Name").filter(|n| !n.trim().is_empty())
+}
+
+/// Lightroom's `crs:` settings, as far as they are understood here.
+fn read_crs(descs: &[Node]) -> Option<Crs> {
+    let num = |name: &str| simple(descs, NS_CRS, name).and_then(|v| v.trim().trim_start_matches('+').parse::<f32>().ok()).filter(|v| v.is_finite());
     // the tone curve: "x, y" pairs from 0 to 255 (a straight line is two points, the ends)
     let points: Vec<[f32; 2]> = list(descs, NS_CRS, "ToneCurvePV2012")
         .iter()
@@ -294,11 +312,7 @@ fn read_crs(descs: &[Node]) -> Option<Crs> {
             Some([it.next()??, it.next()??])
         })
         .collect();
-    if points.len() >= 2 {
-        let inner: Vec<[f32; 2]> = points.iter().copied().filter(|p| p[0] > 0.0 && p[0] < 255.0).collect();
-        let straight = inner.iter().all(|p| (p[0] - p[1]).abs() < 0.5);
-        c.curve = Some(if straight { vec![] } else { inner });
-    }
+    let mut c = crs_from_values(&num, points);
     // the crop, when there is one and it is not turned
     let has_crop = simple(descs, NS_CRS, "HasCrop").map(|v| v.eq_ignore_ascii_case("true")).unwrap_or(false);
     let angle = num("CropAngle").unwrap_or(0.0);

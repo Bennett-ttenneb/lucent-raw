@@ -4,6 +4,7 @@ import { plural } from '../lib/format'
 import { useStore } from '../lib/store'
 import type { Progress } from '../lib/types'
 import { Dialog, ProgressBar } from './Primitives'
+import { useJobs } from '../lib/jobs'
 
 /** Merge: several shots of one scene at different exposures become one picture that keeps the shadows and the highlights (HDR), or shots taken in turn are joined into one wide picture (panorama). */
 export function MergeHdrDialog() {
@@ -27,21 +28,42 @@ export function MergeHdrDialog() {
     return () => off()
   }, [open])
   const close = () => useStore.setState({ mergeOpen: null })
+  // the call that makes the picture, with what was chosen when it was asked for
+  const makeCall = () => {
+    // the photos in the order they are shown, which is the order a panorama is joined in
+    const s = useStore.getState()
+    const ordered = [...ids].sort((a, b) => s.indexOfId(a) - s.indexOfId(b))
+    const isoN = Number(iso)
+    const call = mode
+    const [openId, withAlign, withAmount] = [s.photoAt(s.active)?.id ?? ordered[0], align, amount]
+    const isoValue = iso.trim() !== '' && Number.isFinite(isoN) && isoN > 0 ? isoN : null
+    return () => (call === 'denoise' ? api().photoAiDenoise(openId, withAmount, isoValue) : call === 'pano' ? api().photoMergePano(ordered) : call === 'focus' ? api().photoMergeFocus(ordered, withAlign) : api().photoMergeHdr(ordered, withAlign))
+  }
+  const said = (r: { path: string; shots: number }, call: string | null) => (call === 'denoise' ? `Made ${r.path.split('/').pop()}.` : `Merged ${plural(r.shots, 'photo')} into one: ${r.path.split('/').pop()}.`)
+  const finish = async (r: { id: number; path: string; shots: number }, call: string | null) => {
+    await useStore.getState().reload()
+    const at = useStore.getState().indexOfId(r.id)
+    if (at >= 0) useStore.getState().clickIndex(at, 'single')
+    useStore.getState().say(said(r, call))
+  }
+  // the work goes into the queue and the window closes, so the person can go on editing
+  const inBackground = () => {
+    const make = makeCall()
+    const call = mode
+    useJobs.getState().queue(denoise ? 'AI Denoise' : call === 'focus' ? 'Focus stack' : pano ? 'Panorama' : 'HDR merge', 1, async () => {
+      const r = await make()
+      await useStore.getState().reload()
+      return { note: said(r, call) }
+    })
+    close()
+  }
   const run = async () => {
     setBusy(true)
     setError(null)
     try {
-      // the photos in the order they are shown, which is the order a panorama is joined in
-      const s = useStore.getState()
-      const ordered = [...ids].sort((a, b) => s.indexOfId(a) - s.indexOfId(b))
-      const isoN = Number(iso)
-      const r = mode === 'denoise' ? await api().photoAiDenoise(s.photoAt(s.active)?.id ?? ordered[0], amount, iso.trim() !== '' && Number.isFinite(isoN) && isoN > 0 ? isoN : null) : mode === 'pano' ? await api().photoMergePano(ordered) : mode === 'focus' ? await api().photoMergeFocus(ordered, align) : await api().photoMergeHdr(ordered, align)
-      await useStore.getState().reload()
-      const at = useStore.getState().indexOfId(r.id)
-      if (at >= 0) useStore.getState().clickIndex(at, 'single')
+      const r = await makeCall()()
+      await finish(r, mode)
       close()
-      close()
-      useStore.getState().say(mode === 'denoise' ? `Made ${r.path.split('/').pop()}.` : `Merged ${plural(r.shots, 'photo')} into one: ${r.path.split('/').pop()}.`)
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -109,6 +131,9 @@ export function MergeHdrDialog() {
       <div className="dialog-foot">
         <button className="btn" onClick={close} disabled={busy}>
           Cancel
+        </button>
+        <button className="btn" onClick={inBackground} disabled={busy || !enough} title="Closes this window and works while you keep editing">
+          Run in the background
         </button>
         <button className="btn accent" onClick={() => void run()} disabled={busy || !enough}>
           {denoise ? 'Denoise' : 'Merge'}

@@ -26,6 +26,8 @@ export function SpotOverlay({ box }: { box: Box }) {
   const click = useRef<{ x: number; y: number; moved: boolean } | null>(null)
   const pause = useRef<ReturnType<typeof setTimeout>>(undefined)
   const [cursor, setCursor] = useState<Pt | null>(null)
+  const trail = useRef<Pt[]>([])
+  const [trailView, setTrailView] = useState<Pt[]>([])
   useEffect(() => () => clearTimeout(pause.current), [])
   if (!tool && !selected) return null
 
@@ -71,6 +73,7 @@ export function SpotOverlay({ box }: { box: Box }) {
     if (!tool || e.button !== 0) return
     e.stopPropagation()
     click.current = { x: e.clientX, y: e.clientY, moved: false }
+    trail.current = [norm(e)]
     svg.current!.setPointerCapture(e.pointerId)
   }
   const move = (e: React.PointerEvent<SVGSVGElement>) => {
@@ -82,6 +85,10 @@ export function SpotOverlay({ box }: { box: Box }) {
     } else if (click.current && Math.hypot(e.clientX - click.current.x, e.clientY - click.current.y) > 4) {
       click.current.moved = true
     }
+    if (click.current?.moved && defaults.mode === 'fill') {
+      trail.current.push(p)
+      setTrailView([...trail.current])
+    }
   }
   const up = (e: React.PointerEvent<SVGSVGElement>) => {
     if (drag.current) {
@@ -92,6 +99,9 @@ export function SpotOverlay({ box }: { box: Box }) {
       const c = click.current
       click.current = null
       if (!c.moved) void store().addSpotAt(norm(e), aspect)
+      else if (defaults.mode === 'fill') void store().addFillStroke(trail.current, aspect)
+      trail.current = []
+      setTrailView([])
     }
   }
 
@@ -110,6 +120,7 @@ export function SpotOverlay({ box }: { box: Box }) {
       onPointerLeave={() => setCursor(null)}
     >
       {tool && <rect x={0} y={0} width={w} height={h} fill="transparent" style={{ pointerEvents: 'all' }} onPointerDown={backgroundDown} />}
+      {trailView.length > 1 && <polyline className="mask-line" fill="none" points={trailView.map((p) => px(p).join(',')).join(' ')} />}
       {shown.map((s) => {
         const isSel = s.id === selected
         const [tx, ty] = px([s.x, s.y])
@@ -205,7 +216,7 @@ export function SpotsPanel() {
       </button>
       {dustNote && <p role="status">{dustNote}</p>}
       {tool && <p className="hint">Click a dust speck or blemish on the picture. The app finds a clean place to copy from; drag the second circle to choose another.</p>}
-      {mode === 'fill' && <p className="hint">Fill removes something bigger: make the circle cover it, with a little room round it. The first time it takes a moment while the app paints what belongs there.</p>}
+      {mode === 'fill' && <p className="hint">Fill removes something bigger: make the circle cover it, with a little room round it, or paint over it with a drag. The first time it takes a moment while the app paints what belongs there.</p>}
       {zoomed && <p className="hint">Spots are edited with the whole picture in view. Press Z to fit it.</p>}
       <div className="row" role="group" aria-label="Spot mode">
         <button type="button" className="btn sm" aria-pressed={mode === 'heal'} title="Match the patch to its surroundings" onClick={() => (current ? void store().setAndCommit({ spots: spots.map((s) => (s.id === current.id ? { ...s, mode: 'heal' } : s)) }, { label: `${spotName(spots, current.id)}: heal`, deltaText: null, valueText: null }) : store().setSpotDefaults({ mode: 'heal' }))}>

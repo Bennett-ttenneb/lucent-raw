@@ -429,6 +429,7 @@ export function createMockApi(seedCount = 96, opts: MockOptions = {}): Api {
       backups.push(destination)
       return { folder: destination + '/Main catalog backup 2026-10-18 153000', bytes: 4_300_000, when: lastBackup }
     },
+    catalogExportListing: async (destination) => ({ file: destination + '/Photo list 2026-10-18 153000.csv', count: db.length }),
     catalogLastBackup: async () => lastBackup,
     licenceStatus: async () => licenceNow(),
     appVersion: async () => '0.1.0-beta1',
@@ -439,6 +440,8 @@ export function createMockApi(seedCount = 96, opts: MockOptions = {}): Api {
     dcpList: async () => ({ mine: MOCK_DCPS, others: 1200 }),
     dcpSearch: async (q) => MOCK_DCPS.filter((d) => q.toLowerCase().split(/\s+/).every((w) => d.label.toLowerCase().includes(w))),
     enlargeCancel: async () => undefined,
+    lookChoose: async () => ({ id: 'lut:Warm film', label: 'Warm film' }),
+    lookList: async () => [{ id: 'lut:Warm film', label: 'Warm film' }],
     dcpChoose: async () => ({ id: 'dcp:My own profile', label: 'My own profile' }),
     lensProfileFind: async () => MOCK_LENS_PROFILE,
     lensProfileSearch: async (_id, query) => (/24|70|canon/i.test(query) ? [{ name: MOCK_LENS_PROFILE.name, score: 1 }] : []),
@@ -1196,6 +1199,11 @@ export function createMockApi(seedCount = 96, opts: MockOptions = {}): Api {
       if (!db.some((p) => p.id === id)) throw new Error('That photo is no longer in the catalog.')
       return [x < 0.6 ? x + 0.2 : x - 0.2, y]
     },
+    styleSuggest: async (id) => {
+      if (!db.some((p) => p.id === id)) throw new Error('That photo is no longer in the catalog.')
+      if ((globalThis as { __styleFew?: boolean }).__styleFew) throw new Error('Learn my style needs at least 15 photos you have edited, and you have 3 so far. Edit a few more and try again.')
+      return { temperature: 3, tint: 0, exposure: 0.6, contrast: 12, highlights: -30, shadows: 20, whites: 4, blacks: -6, texture: 5, clarity: 8, dehaze: 0, vibrance: 14, saturation: 2, learnedFrom: 20, matched: 7 }
+    },
     developAuto: async (id) => {
       if (!db.some((p) => p.id === id)) throw new Error('That photo is no longer in the catalog.')
       return { temperature: 12, tint: -4, exposure: 0.4, contrast: 10, highlights: -20, shadows: 25, whites: 5, blacks: -8, vibrance: 15, saturation: 4 }
@@ -1209,6 +1217,11 @@ export function createMockApi(seedCount = 96, opts: MockOptions = {}): Api {
       const id = nextPreset++
       presets.push({ id, name: n, group: g, groups, recipe })
       return id
+    },
+    presetImport: async () => {
+      // pretend two files were chosen: a good one and one that is not a preset
+      presets.push({ id: nextPreset++, name: 'Warm Glow', group: 'Imported', groups: ['tone'], recipe: { ...DEFAULT_RECIPE, exposure: 0.35 } })
+      return { imported: 1, failed: ['Broken.xmp: it has no Lightroom develop settings in it'] }
     },
     presetRename: async (id, name) => {
       const p = presets.find((x) => x.id === id)
