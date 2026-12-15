@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { api } from '../lib/api'
 import { usePrefs } from '../lib/prefs'
 import {
   MASK_ADJUSTMENTS,
@@ -8,6 +9,9 @@ import {
   MAX_MASKS,
   MAX_PARTS,
   adjustStep,
+  BLUR_GLOW_DEF,
+  BLUR_SHAPES,
+  BLUR_SHAPE_DEF,
   hasHandles,
   maskById,
   targetShape,
@@ -535,10 +539,59 @@ function MaskEditor({ mask }: { mask: Mask }) {
             }}
           />
         ))}
+        {mask.adjust.blur > 0 && (
+          <>
+            <div className="field-row">
+              <label className="lbl" htmlFor={`sel-blur-shape-${mask.id}`}>
+                Blur shape
+              </label>
+              <select
+                id={`sel-blur-shape-${mask.id}`}
+                value={mask.adjust.blurShape}
+                onChange={(e) => {
+                  const b = before()
+                  store().live({ masks: withAdjust(store().recipe, mask.id, 'blurShape', Number(e.target.value)) })
+                  const now = maskById(store().recipe, mask.id)
+                  if (now) void store().commit(adjustStep(now, BLUR_SHAPE_DEF, b))
+                }}
+              >
+                {BLUR_SHAPES.map((n, i) => (
+                  <option key={n} value={i}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </div>
+            {mask.adjust.blurShape > 0 && (
+              <SliderRow
+                id={`sl-mask-${mask.id}-blurGlow`}
+                label={BLUR_GLOW_DEF.label}
+                value={mask.adjust.blurGlow}
+                min={BLUR_GLOW_DEF.min}
+                max={BLUR_GLOW_DEF.max}
+                step={BLUR_GLOW_DEF.step}
+                digits={0}
+                onLive={(v) => store().live({ masks: withAdjust(store().recipe, mask.id, 'blurGlow', v) })}
+                onCommit={() => {
+                  const now = maskById(store().recipe, mask.id)
+                  if (now) void store().commit(adjustStep(now, BLUR_GLOW_DEF, before()))
+                }}
+                onReset={() => {
+                  store().live({ masks: withAdjust(store().recipe, mask.id, 'blurGlow', 0) })
+                  const now = maskById(store().recipe, mask.id)
+                  if (now) void store().commit(adjustStep(now, BLUR_GLOW_DEF, before()))
+                }}
+              />
+            )}
+          </>
+        )}
       </fieldset>
     </div>
   )
 }
+
+// the first use of the subject and depth models waits several seconds for them to load: start loading when the pointer or keyboard reaches the buttons
+const warmAi = () => void api().warmModels(true, true).catch(() => {})
 
 export function MasksPanel() {
   const hideAi = usePrefs((s) => s.hideAi)
@@ -558,7 +611,7 @@ export function MasksPanel() {
           </button>
         ))}
       </div>
-      <div className="row" role="group" aria-label="Select automatically">
+      <div className="row" role="group" aria-label="Select automatically" onPointerEnter={warmAi} onFocus={warmAi}>
         {!hideAi && (
         <>
         <button type="button" className="btn sm" disabled={full || selecting} aria-busy={selecting} title="Find the main subject and mask it" onClick={() => void useDevelop.getState().addAutoMask('subject')}>
@@ -566,6 +619,9 @@ export function MasksPanel() {
         </button>
         <button type="button" className="btn sm" disabled={full || selecting} aria-busy={selecting} title="Find the main subject and mask everything else" onClick={() => void useDevelop.getState().addAutoMask('background')}>
           + Background
+        </button>
+        <button type="button" className="btn sm" disabled={full || selecting} aria-busy={selecting} title="Find the main subject and blur everything else like a lens would; choose the strength and the shape of the blur below" onClick={() => void useDevelop.getState().addAutoMask('background', { blur: 60, blurShape: 1, blurGlow: 50 })}>
+          Blur the background
         </button>
         <button type="button" className="btn sm" disabled={full || selecting} aria-busy={selecting} title="Measure how far away each part is and mask the near part" onClick={() => void useDevelop.getState().addAutoMask('near')}>
           + Near

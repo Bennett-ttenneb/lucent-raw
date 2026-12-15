@@ -4,7 +4,8 @@
 //! whatever combination of corrections is on. All the work is in normalised units where 1 is half of the
 //! picture's long edge, so a correction means the same at any size.
 
-use image::RgbImage;
+use crate::deep::{Buf, Sample};
+use image::{Pixel, Rgb};
 use serde::{Deserialize, Serialize};
 
 use crate::develop::par_bands;
@@ -271,7 +272,7 @@ fn constrain_zoom(g: &Geometry, half: f32, w: f32, h: f32) -> f32 {
 
 /// Bilinear sample of a pixel's three channels at a fractional position; outside the picture is black.
 #[inline(always)]
-fn sample_rgb(raw: &[u8], w: i32, h: i32, x: f32, y: f32, out: &mut [f32; 3]) {
+fn sample_rgb<T: Sample>(raw: &[T], w: i32, h: i32, x: f32, y: f32, out: &mut [f32; 3]) {
     let (x0, y0) = (x.floor(), y.floor());
     let (fx, fy) = (x - x0, y - y0);
     let (x0, y0) = (x0 as i32, y0 as i32);
@@ -281,7 +282,7 @@ fn sample_rgb(raw: &[u8], w: i32, h: i32, x: f32, y: f32, out: &mut [f32; 3]) {
         let j = i + w as usize * 3;
         let (w00, w10, w01, w11) = ((1.0 - fx) * (1.0 - fy), fx * (1.0 - fy), (1.0 - fx) * fy, fx * fy);
         for k in 0..3 {
-            out[k] = raw[i + k] as f32 * w00 + raw[i + 3 + k] as f32 * w10 + raw[j + k] as f32 * w01 + raw[j + 3 + k] as f32 * w11;
+            out[k] = raw[i + k].into() * w00 + raw[i + 3 + k].into() * w10 + raw[j + k].into() * w01 + raw[j + 3 + k].into() * w11;
         }
         return;
     }
@@ -289,7 +290,7 @@ fn sample_rgb(raw: &[u8], w: i32, h: i32, x: f32, y: f32, out: &mut [f32; 3]) {
         if xx < 0 || yy < 0 || xx >= w || yy >= h {
             0.0
         } else {
-            raw[(yy as usize * w as usize + xx as usize) * 3 + k] as f32
+            raw[(yy as usize * w as usize + xx as usize) * 3 + k].into()
         }
     };
     for k in 0..3 {
@@ -300,7 +301,10 @@ fn sample_rgb(raw: &[u8], w: i32, h: i32, x: f32, y: f32, out: &mut [f32; 3]) {
 }
 
 /// Mirror the picture left to right if asked, then turn it clockwise by quarter turns. A quarter turn swaps width and height.
-pub fn orient(img: &RgbImage, quarter_turns: u8, mirror: bool) -> RgbImage {
+pub fn orient<T: Sample>(img: &Buf<T>, quarter_turns: u8, mirror: bool) -> Buf<T>
+where
+    Rgb<T>: Pixel<Subpixel = T>,
+{
     let flipped = if mirror { image::imageops::flip_horizontal(img) } else { img.clone() };
     match quarter_turns % 4 {
         1 => image::imageops::rotate90(&flipped),
@@ -311,10 +315,13 @@ pub fn orient(img: &RgbImage, quarter_turns: u8, mirror: bool) -> RgbImage {
 }
 
 /// Apply the quarter turns and the mirror, then the lens corrections and the transform. Only a quarter turn changes the size.
-pub fn apply_geometry(img: &RgbImage, geometry: &Geometry) -> RgbImage {
+pub fn apply_geometry<T: Sample>(img: &Buf<T>, geometry: &Geometry) -> Buf<T>
+where
+    Rgb<T>: Pixel<Subpixel = T>,
+{
     let g = geometry.sanitized();
     let turned;
-    let img: &RgbImage = if g.quarter_turns != 0 || g.mirror {
+    let img: &Buf<T> = if g.quarter_turns != 0 || g.mirror {
         turned = orient(img, g.quarter_turns, g.mirror);
         &turned
     } else {
@@ -331,9 +338,9 @@ pub fn apply_geometry(img: &RgbImage, geometry: &Geometry) -> RgbImage {
     let fringes = g.ca_red != 0.0 || g.ca_blue != 0.0 || lens.is_some_and(|l| l.tca_model != 0);
     let dark_corners = lens.is_some_and(|l| l.vig.is_some());
     let (cx, cy) = (w as f32 / 2.0, h as f32 / 2.0);
-    let raw: &[u8] = img.as_raw();
+    let raw: &[T] = img.as_raw();
     let (wi, hi) = (w as i32, h as i32);
-    let mut out = vec![0u8; w * h * 3];
+    let mut out = vec![T::from_f32(0.0); w * h * 3];
     par_bands(&mut out, w * 3, |row0, band| {
         for (ry, row) in band.chunks_exact_mut(w * 3).enumerate() {
             let ny = ((row0 + ry) as f32 + 0.5 - cy) / half;
@@ -357,22 +364,22 @@ pub fn apply_geometry(img: &RgbImage, geometry: &Geometry) -> RgbImage {
                     // the gain is for light, the pixels are in sRGB: about a power of 2.2
                     let lift = lens.map_or(1.0, |l| l.gain((sx * sx + sy * sy).sqrt())).powf(1.0 / 2.2);
                     for v in g3.iter_mut() {
-                        *v = (*v * lift).min(255.0);
+                        *v = (*v * lift).min(T::MAX);
                     }
                 }
                 for k in 0..3 {
-                    row[x * 3 + k] = (g3[k] + 0.5) as u8;
+                    row[x * 3 + k] = T::from_f32(g3[k]);
                 }
             }
         }
     });
-    RgbImage::from_raw(w as u32, h as u32, out).expect("same size as the input")
+    Buf::<T>::from_raw(w as u32, h as u32, out).expect("same size as the input")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use image::{ImageBuffer, Rgb};
+    use image::{ImageBuffer, Rgb, RgbImage};
 
     fn flat(w: u32, h: u32, v: u8) -> RgbImage {
         ImageBuffer::from_pixel(w, h, Rgb([v; 3]))

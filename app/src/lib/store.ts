@@ -6,7 +6,7 @@ import type { CatalogInfo, CollectionRow, Filters, Flag, FolderRow, KeywordRow, 
 
 export const PAGE = 200
 
-export type ModuleId = 'library' | 'develop' | 'retouch' | 'map' | 'book' | 'slideshow' | 'print' | 'web'
+export type ModuleId = 'library' | 'develop' | 'retouch' | 'relight' | 'map' | 'book' | 'slideshow' | 'print' | 'web'
 export type ViewMode = 'grid' | 'loupe' | 'compare' | 'survey'
 
 export const DEFAULT_FILTERS: Filters = { sort: 'capture', desc: false }

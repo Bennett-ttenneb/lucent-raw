@@ -24,6 +24,7 @@ import { ClippingOverlay } from './Clipping'
 import { SpotMap } from './SpotMap'
 import { CropOverlay, CropPanel } from './Crop'
 import { MaskOverlay, MasksPanel, type Box } from './Masks'
+import { RelightOverlay } from './Relight'
 import { PortraitOverlay, PortraitPanels } from './Portrait'
 import { EnlargePanel } from './Enlarge'
 import { BBotPanel } from './BBot'
@@ -850,6 +851,7 @@ export function DevelopStage({ onImage }: { onImage: (img: HTMLImageElement | nu
   const [copyOpen, setCopyOpen] = useState(false)
   const [syncOpen, setSyncOpen] = useState(false)
   const otherSelected = useStore((s) => s.selected.size > 1)
+  const inRelight = useStore((s) => s.module === 'relight')
   const stage = useRef<HTMLDivElement>(null)
   const drag = useRef<{ x: number; y: number; moved: number } | null>(null)
   const dpr = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1
@@ -927,7 +929,8 @@ export function DevelopStage({ onImage }: { onImage: (img: HTMLImageElement | nu
     const [w, h] = [shown.img.naturalWidth * k, shown.img.naturalHeight * k]
     return { left: (sw - w) / 2, top: (sh - h) / 2, w, h }
   })()
-  const maskBox: Box | null = cropEdit || selectedMask || selectedSpot || spotTool || selectedRedEye || redEyeTool || portraitTool || selectedRegion ? fitBox : null
+  const relightOn = inRelight && recipe.relight.lights.length > 0
+  const maskBox: Box | null = relightOn || cropEdit || selectedMask || selectedSpot || spotTool || selectedRedEye || redEyeTool || portraitTool || selectedRegion ? fitBox : null
 
   const down = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || !shown || cropEdit) return
@@ -1056,6 +1059,7 @@ export function DevelopStage({ onImage }: { onImage: (img: HTMLImageElement | nu
         {clipping && fitBox && shown && !cropEdit && !zoom.on && !showOriginal && <ClippingOverlay box={fitBox} img={shown.img} />}
         {spotView && fitBox && shown && !cropEdit && !zoom.on && !showOriginal && <SpotMap box={fitBox} img={shown.img} />}
         {maskBox && cropEdit && shown && !zoom.on && <CropOverlay box={maskBox} size={{ w: shown.img.naturalWidth, h: shown.img.naturalHeight }} />}
+        {maskBox && relightOn && !cropEdit && !zoom.on && !showOriginal && <RelightOverlay box={maskBox} />}
         {maskBox && !cropEdit && !zoom.on && !showOriginal && <MaskOverlay box={maskBox} />}
         {maskBox && !cropEdit && !zoom.on && !showOriginal && <SpotOverlay box={maskBox} />}
         {maskBox && !cropEdit && !zoom.on && !showOriginal && <RedEyeOverlay box={maskBox} />}

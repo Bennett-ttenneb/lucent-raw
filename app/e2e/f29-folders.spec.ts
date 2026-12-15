@@ -511,7 +511,7 @@ test.describe('F29 import defaults and units', () => {
     await d.getByRole('button', { name: 'Choose folder…' }).click()
     await d.getByRole('radio', { name: /Copy into a folder/ }).check()
     await d.getByLabel('File names').fill('{year}_{seq:4}')
-    await d.getByLabel('Folders').selectOption('YYYY-MM')
+    await d.getByLabel('Folders', { exact: true }).selectOption('YYYY-MM')
     await d.getByRole('checkbox', { name: /Also skip suspected duplicates/ }).check()
     await d.getByRole('button', { name: 'Choose destination…' }).click()
     await d.getByRole('button', { name: /^Import/ }).last().click()
@@ -521,7 +521,7 @@ test.describe('F29 import defaults and units', () => {
     const again = page.getByRole('dialog', { name: 'Import photos' })
     await expect(again.getByRole('radio', { name: /Copy into a folder/ })).toBeChecked()
     await expect(again.getByLabel('File names')).toHaveValue('{year}_{seq:4}')
-    await expect(again.getByLabel('Folders')).toHaveValue('YYYY-MM')
+    await expect(again.getByLabel('Folders', { exact: true })).toHaveValue('YYYY-MM')
     await expect(again.getByRole('checkbox', { name: /Also skip suspected duplicates/ })).toBeChecked()
   })
 

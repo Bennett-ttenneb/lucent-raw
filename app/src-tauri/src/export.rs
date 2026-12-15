@@ -282,11 +282,13 @@ pub struct ExportSettings {
     /// "crop" fills the frame and cuts what spills over (from the middle); "pad" keeps the whole picture and fills the rest with `canvas_colour`.
     pub canvas_fit: String,
     pub canvas_colour: [u8; 3],
+    /// 8 or 16 bits a colour. 16 is for PNG and TIFF only (see `ExportSettings::sanitized`).
+    pub bit_depth: u8,
 }
 
 impl Default for ExportSettings {
     fn default() -> Self {
-        ExportSettings { format: Format::Jpeg, quality: 85, long_edge: 2048, size_mode: SizeMode::LongEdge, width: 2048, height: 2048, percent: 50.0, megapixels: 4.0, dpi: 300, colour_space: "srgb".into(), name_template: "{name}".into(), sharpen: Sharpen::None, watermark: Watermark::default(), border: Border::default(), enlarge: Enlarge::None, camera_info: true, metadata: "none".into(), canvas_w: 0, canvas_h: 0, canvas_fit: "crop".into(), canvas_colour: [0, 0, 0] }
+        ExportSettings { format: Format::Jpeg, quality: 85, long_edge: 2048, size_mode: SizeMode::LongEdge, width: 2048, height: 2048, percent: 50.0, megapixels: 4.0, dpi: 300, colour_space: "srgb".into(), name_template: "{name}".into(), sharpen: Sharpen::None, watermark: Watermark::default(), border: Border::default(), enlarge: Enlarge::None, camera_info: true, metadata: "none".into(), canvas_w: 0, canvas_h: 0, canvas_fit: "crop".into(), canvas_colour: [0, 0, 0], bit_depth: 8 }
     }
 }
 
@@ -338,6 +340,7 @@ impl ExportSettings {
         s.long_edge = s.long_edge.min(20000);
         s.width = s.width.min(20000);
         s.height = s.height.min(20000);
+        s.bit_depth = if s.bit_depth == 16 && matches!(s.format, Format::Png | Format::Tiff) { 16 } else { 8 };
         s.canvas_w = s.canvas_w.min(10000);
         s.canvas_h = s.canvas_h.min(10000);
         if s.canvas_fit != "pad" {
@@ -721,9 +724,29 @@ pub fn finish(img: RgbImage, meta: &Meta, s: &ExportSettings) -> Result<RgbImage
     Ok(fit_canvas(add_border(&img, &s.border, meta)?, s))
 }
 
+/// `finish` on a 16-bit picture: sharpening and watermark as 8-bit stages whose change is added, the border and caption as a frame
+/// round the photo's own 16 bits, the canvas frame in 16 bits.
+pub fn finish16(img: crate::deep::Img16, meta: &Meta, s: &ExportSettings) -> Result<crate::deep::Img16, String> {
+    use crate::deep::{lift_frame, lift_try};
+    let marked = lift_try(&img, |p| {
+        let mut p = sharpen_output(p, s.sharpen);
+        apply_watermark(&mut p, &s.watermark)?;
+        Ok::<_, String>(p)
+    })?;
+    let bordered = if s.border.enabled { lift_frame(&marked, |p| add_border(p, &s.border, meta))? } else { marked };
+    Ok(fit_canvas_t(bordered, s, s.canvas_colour.map(|c| c as u16 * 257)))
+}
+
 /// The exact frame a social media platform wants. "crop" scales the picture to cover the frame and cuts the overflow from the middle;
 /// "pad" scales it to fit inside and fills the rest with the chosen colour. Does nothing when no frame is asked for.
 pub fn fit_canvas(img: RgbImage, s: &ExportSettings) -> RgbImage {
+    fit_canvas_t(img, s, s.canvas_colour)
+}
+
+fn fit_canvas_t<T: crate::deep::Sample>(img: crate::deep::Buf<T>, s: &ExportSettings, fill: [T; 3]) -> crate::deep::Buf<T>
+where
+    Rgb<T>: image::Pixel<Subpixel = T>,
+{
     let (cw, ch) = (s.canvas_w, s.canvas_h);
     if cw == 0 || ch == 0 {
         return img;
@@ -735,7 +758,7 @@ pub fn fit_canvas(img: RgbImage, s: &ExportSettings) -> RgbImage {
     let (nw, nh) = (((w as f32 * k).round() as u32).max(1), ((h as f32 * k).round() as u32).max(1));
     let scaled = if (nw, nh) == (w, h) { img } else { image::imageops::resize(&img, nw, nh, image::imageops::FilterType::Lanczos3) };
     if pad {
-        let mut out = RgbImage::from_pixel(cw, ch, image::Rgb(s.canvas_colour));
+        let mut out = crate::deep::Buf::<T>::from_pixel(cw, ch, Rgb(fill));
         image::imageops::overlay(&mut out, &scaled, ((cw.saturating_sub(nw)) / 2) as i64, ((ch.saturating_sub(nh)) / 2) as i64);
         out
     } else {
@@ -774,6 +797,27 @@ fn encode(rgb: &RgbImage, path: &Path, s: &ExportSettings, icc: Vec<u8>) -> Resu
     }
 }
 
+
+/// Write a 16-bit PNG or TIFF.
+fn encode16(rgb: &crate::deep::Img16, path: &Path, s: &ExportSettings, icc: Vec<u8>) -> Result<(), String> {
+    let (w, h) = rgb.dimensions();
+    let file = File::create(path).map_err(|e| e.to_string())?;
+    // the encoders take 16-bit samples as bytes in the machine's own order
+    let bytes: Vec<u8> = rgb.as_raw().iter().flat_map(|v| v.to_ne_bytes()).collect();
+    match s.format {
+        Format::Png => {
+            let mut enc = image::codecs::png::PngEncoder::new_with_quality(BufWriter::new(file), image::codecs::png::CompressionType::Default, image::codecs::png::FilterType::Adaptive);
+            enc.set_icc_profile(icc).map_err(|e| e.to_string())?;
+            enc.write_image(&bytes, w, h, image::ExtendedColorType::Rgb16).map_err(|e| e.to_string())
+        }
+        Format::Tiff => {
+            let mut enc = image::codecs::tiff::TiffEncoder::new(BufWriter::new(file));
+            enc.set_icc_profile(icc).map_err(|e| e.to_string())?;
+            enc.write_image(&bytes, w, h, image::ExtendedColorType::Rgb16).map_err(|e| e.to_string())
+        }
+        _ => Err("Only PNG and TIFF can hold 16 bits a colour.".into()),
+    }
+}
 
 // ---- camera details in the file -------------------------------------------------------------------------
 
@@ -1006,15 +1050,27 @@ pub fn export_photo_from(pixels: &Path, src: &Path, dest_dir: &Path, recipe: Opt
         }
         return Ok(path);
     }
-    let (picture, long_edge) = media::edited_picture_with(pixels, &|w, h| export_long_edge(&s, w, h), recipe)?;
-    let picture = picture.to_rgb8();
-    // the edits are done at the picture's own size; a picture that is shorter than the size asked for is made bigger now
-    let picture = upscale::enlarge(picture, long_edge, s.enlarge, progress)?;
     let meta = media::read_meta(src);
-    let finished = finish(picture, &meta, &s)?;
-    let path = media::unique_path(dest_dir, &expand_name(&s.name_template, src, &meta, seq), s.format.extension());
-    let (rgb, icc) = colour::for_export(&finished, Space::from_name(&s.colour_space))?;
-    encode(&rgb, &path, &s, icc)?;
+    let space = Space::from_name(&s.colour_space);
+    let path;
+    if s.bit_depth == 16 {
+        let (picture, long_edge) = media::edited_picture16_with(pixels, &|w, h| export_long_edge(&s, w, h), recipe)?;
+        // shortcut: the enlarging models and filters work in 8 bits, so an enlarged picture is 8-bit detail in a 16-bit file
+        let picture = if s.enlarge != Enlarge::None && long_edge > picture.width().max(picture.height()) { crate::deep::to16(&upscale::enlarge(crate::deep::to8(&picture), long_edge, s.enlarge, progress)?) } else { picture };
+        let finished = finish16(picture, &meta, &s)?;
+        path = media::unique_path(dest_dir, &expand_name(&s.name_template, src, &meta, seq), s.format.extension());
+        let (rgb, icc) = colour::for_export16(&finished, space)?;
+        encode16(&rgb, &path, &s, icc)?;
+    } else {
+        let (picture, long_edge) = media::edited_picture_with(pixels, &|w, h| export_long_edge(&s, w, h), recipe)?;
+        let picture = picture.to_rgb8();
+        // the edits are done at the picture's own size; a picture that is shorter than the size asked for is made bigger now
+        let picture = upscale::enlarge(picture, long_edge, s.enlarge, progress)?;
+        let finished = finish(picture, &meta, &s)?;
+        path = media::unique_path(dest_dir, &expand_name(&s.name_template, src, &meta, seq), s.format.extension());
+        let (rgb, icc) = colour::for_export(&finished, space)?;
+        encode(&rgb, &path, &s, icc)?;
+    }
     if s.camera_info && s.format == Format::Jpeg {
         if let Some(seg) = camera_info_segment(&meta) {
             add_camera_info(&path, &seg)?;
@@ -1628,6 +1684,56 @@ mod tests {
     }
 
     #[test]
+    fn sixteen_bits_are_kept_only_for_png_and_tiff() {
+        let s = |format, bit_depth| ExportSettings { format, bit_depth, ..ExportSettings::default() }.sanitized().bit_depth;
+        assert_eq!((s(Format::Png, 16), s(Format::Tiff, 16), s(Format::Jpeg, 16), s(Format::Webp, 16), s(Format::Png, 12)), (16, 16, 8, 8, 8));
+    }
+
+    #[test]
+    fn a_16_bit_export_keeps_the_levels_of_a_16_bit_photo_and_an_8_bit_export_cannot() {
+        let dir = tempfile::tempdir().unwrap();
+        let ramp = image::ImageBuffer::<Rgb<u16>, Vec<u16>>::from_fn(4096, 32, |x, _| Rgb([(x * 16) as u16; 3]));
+        let src = dir.path().join("ramp.tif");
+        ramp.save(&src).unwrap();
+        let r = Recipe { exposure: 0.3, contrast: 20.0, ..Default::default() };
+        let levels = |bit_depth: u8| {
+            let s = ExportSettings { format: Format::Png, bit_depth, long_edge: 0, ..ExportSettings::default() };
+            let out = export_photo(&src, dir.path(), Some(&r), &s, 1).unwrap();
+            let img = image::open(&out).unwrap();
+            assert_eq!(img.color(), if bit_depth == 16 { image::ColorType::Rgb16 } else { image::ColorType::Rgb8 });
+            assert_eq!((img.width(), img.height()), (4096, 32));
+            let mut seen = std::collections::HashSet::new();
+            for x in 0..img.width() {
+                seen.insert(match &img {
+                    image::DynamicImage::ImageRgb16(p) => p.get_pixel(x, 0)[0],
+                    other => other.to_rgb8().get_pixel(x, 0)[0] as u16,
+                });
+            }
+            seen.len()
+        };
+        let (deep, plain) = (levels(16), levels(8));
+        assert!(plain <= 256, "8-bit has {plain} levels");
+        assert!(deep > 1500, "16-bit has only {deep} levels");
+    }
+
+    #[test]
+    fn a_16_bit_export_looks_like_the_8_bit_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = source_photo(dir.path(), "p.jpg", 1600, 900);
+        let r = Recipe { exposure: 0.5, saturation: 15.0, crop: develop::Crop { aspect: "1:1".into(), angle: 3.0, rect: None }, ..Default::default() };
+        let make = |bit_depth: u8, space: &str| {
+            let s = ExportSettings { format: Format::Tiff, bit_depth, long_edge: 800, colour_space: space.into(), sharpen: Sharpen::Screen, border: Border { enabled: true, width: 3.0, ..Border::default() }, ..ExportSettings::default() };
+            image::open(export_photo(&src, dir.path(), Some(&r), &s, 1).unwrap()).unwrap()
+        };
+        for space in ["srgb", "adobeRgb"] {
+            let (a, b) = (make(8, space).to_rgb8(), make(16, space).to_rgb8());
+            assert_eq!(a.dimensions(), b.dimensions());
+            let worst = a.as_raw().iter().zip(b.as_raw()).map(|(&p, &q)| p.abs_diff(q)).max().unwrap();
+            assert!(worst <= 3, "{space}: the 16-bit picture differs from the 8-bit one by {worst}");
+        }
+    }
+
+    #[test]
     fn every_format_writes_a_file_of_that_type_at_the_size_asked_for() {
         let dir = tempfile::tempdir().unwrap();
         let src = source_photo(dir.path(), "shot.jpg", 1600, 900);
@@ -1763,7 +1869,7 @@ mod tests {
     #[test]
     fn the_starting_settings_are_the_ones_the_page_starts_with() {
         let expected = serde_json::json!({
-            "format": "jpeg", "quality": 85, "longEdge": 2048, "sizeMode": "longEdge", "width": 2048, "height": 2048, "percent": 50.0, "megapixels": 4.0, "dpi": 300, "colourSpace": "srgb", "nameTemplate": "{name}", "sharpen": "none", "enlarge": "none", "cameraInfo": true, "metadata": "none", "canvasW": 0, "canvasH": 0, "canvasFit": "crop", "canvasColour": [0, 0, 0],
+            "format": "jpeg", "quality": 85, "longEdge": 2048, "sizeMode": "longEdge", "width": 2048, "height": 2048, "percent": 50.0, "megapixels": 4.0, "dpi": 300, "colourSpace": "srgb", "bitDepth": 8, "nameTemplate": "{name}", "sharpen": "none", "enlarge": "none", "cameraInfo": true, "metadata": "none", "canvasW": 0, "canvasH": 0, "canvasFit": "crop", "canvasColour": [0, 0, 0],
             "watermark": { "kind": "none", "text": "© Your name", "imagePath": "", "anchor": "bottomRight", "size": 3.0, "opacity": 70.0, "margin": 2.0, "colour": [255, 255, 255], "shadow": true },
             "border": { "enabled": false, "width": 4.0, "colour": [255, 255, 255],
                 "caption": { "show": false, "camera": true, "lens": true, "focal": true, "aperture": true, "shutter": true, "iso": true, "date": false, "note": "", "layout": "grouped", "separator": "dot", "spacing": 2, "weight": "regular", "size": 1.6_f32 },

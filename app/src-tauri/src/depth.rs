@@ -25,6 +25,11 @@ fn model() -> Result<&'static Arc<TypedRunnableModel>, String> {
         .map_err(|e| e.clone())
 }
 
+/// Load the model now, so the first measurement does not wait for it.
+pub fn warm() {
+    let _ = model();
+}
+
 /// How near each spot of `img` is, as a KEPT x KEPT grey picture of the whole picture (squashed): white nearest, black farthest. The scale is
 /// stretched so the picture uses the whole range.
 pub fn find_depth(img: &RgbImage) -> Result<GrayImage, String> {

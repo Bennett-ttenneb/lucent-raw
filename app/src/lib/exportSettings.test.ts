@@ -13,6 +13,7 @@ const CORE_DEFAULTS = {
   megapixels: 4,
   dpi: 300,
   colourSpace: 'srgb',
+  bitDepth: 8,
   nameTemplate: '{name}',
   sharpen: 'none',
   enlarge: 'none',

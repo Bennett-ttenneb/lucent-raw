@@ -117,6 +117,8 @@ test.describe('F13 catalogs', () => {
   })
 
   test('CA11 backing up asks for a folder, says where the backup went and how to use it, and remembers the time', async ({ page }) => {
+    // the pretend last backup is 18 October: a real clock would make it old enough for the reminder
+    await page.clock.setFixedTime(new Date('2026-10-18T16:00:00'))
     const dlg = await openDialog(page)
     await dlg.getByRole('button', { name: 'Back up…' }).click()
     await expect(dlg.getByText(/Backed up to/)).toContainText('Main catalog backup')

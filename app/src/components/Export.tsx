@@ -312,6 +312,24 @@ export function ExportDialog() {
               ))}
             </select>
           </div>
+          {(settings.format === 'png' || settings.format === 'tiff') && (
+            <>
+              <div className="field-row">
+                <label className="lbl" htmlFor="bit-depth">
+                  Bits per colour
+                </label>
+                <select id="bit-depth" className="field" value={settings.bitDepth} disabled={busy} aria-describedby="bit-depth-h" onChange={(e) => set({ bitDepth: Number(e.target.value) === 16 ? 16 : 8 })}>
+                  <option value={8}>8 bit</option>
+                  <option value={16}>16 bit</option>
+                </select>
+              </div>
+              {settings.bitDepth === 16 && (
+                <p id="bit-depth-h" className="hint">
+                  16 bit files are twice the size and keep smooth skies and gradients smooth. Turning, lens fixes, cropping, size, colour and tone are made in 16 bits. Masks, detail, effects, sharpening, the watermark and AI enlarging are made in 8 bits and only their change is added, so they can still show faint steps where they work.
+                </p>
+              )}
+            </>
+          )}
           {!lossless && (
             <div className="field-row">
               <label className="lbl" htmlFor="q">

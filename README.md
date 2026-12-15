@@ -19,6 +19,10 @@ A RAW photo organiser and editor for Windows that works offline: no account, no 
 
 The full list is in the [user guide](docs/user-guide.md), including what is not built yet.
 
+## What computer you need
+
+A 2015 laptop (Core i7-6700HQ, 4 cores, 32 GB) runs it well, and that is the only machine it has been timed on. As a guide: **minimum** 4 cores and 8 GB of memory (an estimate, untried), **recommended** 6 cores, 16 GB and an SSD, **for big files** (45 megapixels and up, 16-bit export, the AI tools) 8 or more cores and 32 GB. The AI tools run on the processor, so a graphics card makes no difference. The full table and the measured times are in the [user guide](docs/user-guide.md#what-computer-you-need).
+
 ## How it is made
 
 Tauri 2, a Rust core (`app/src-tauri/src`), React and TypeScript for the window, and a SQLite catalog. See the [developer guide](docs/developer-guide.md) and [testing notes](docs/TESTING.md).

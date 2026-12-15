@@ -13,6 +13,7 @@ import { HelpDialog } from './components/Help'
 import { Filmstrip, FilmstripBar } from './components/Filmstrip'
 import { Grid } from './components/Grid'
 import { DevelopLeft, DevelopRight, DevelopStage, RetouchRight } from './components/Develop'
+import { RelightRight } from './components/Relight'
 import { BookLeft, BookRight, BookStage } from './components/Book'
 import { useBook } from './lib/book'
 import { Loupe } from './components/Loupe'
@@ -39,7 +40,7 @@ import { libraryRedo, libraryUndo, useStore, type ModuleId } from './lib/store'
 /** The Library view to put back when Develop is left: Develop steps through photos, so it shows one at a time. */
 let viewBeforeDevelop: 'grid' | null = null
 
-const NEXT: Record<Exclude<ModuleId, 'library' | 'develop' | 'retouch' | 'book' | 'print'>, { title: string; text: string }> = {
+const NEXT: Record<Exclude<ModuleId, 'library' | 'develop' | 'retouch' | 'relight' | 'book' | 'print'>, { title: string; text: string }> = {
   map: { title: 'Map', text: 'Placing photos on a map is planned for a later milestone.' },
   slideshow: { title: 'Slideshow', text: 'Slideshow templates, music and export are planned for a later milestone.' },
   web: { title: 'Web', text: 'Web gallery templates and export are planned for a later milestone.' },
@@ -60,7 +61,7 @@ function useShortcuts() {
         e.preventDefault()
         return
       }
-      if (e.key.toLowerCase() === keyFor('lights') && !e.ctrlKey && !e.metaKey && !e.altKey && (s.module === 'library' || s.module === 'develop' || s.module === 'retouch')) {
+      if (e.key.toLowerCase() === keyFor('lights') && !e.ctrlKey && !e.metaKey && !e.altKey && (s.module === 'library' || s.module === 'develop' || s.module === 'retouch' || s.module === 'relight')) {
         e.preventDefault()
         return useLights.getState().cycle()
       }
@@ -76,7 +77,7 @@ function useShortcuts() {
         e.preventDefault()
         return useStore.setState({ helpOpen: true })
       }
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key === "'" && (s.module === 'library' || s.module === 'develop' || s.module === 'retouch')) {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key === "'" && (s.module === 'library' || s.module === 'develop' || s.module === 'retouch' || s.module === 'relight')) {
         e.preventDefault()
         return void s.makeVirtualCopies()
       }
@@ -119,7 +120,7 @@ function useShortcuts() {
           return useBook.getState().redo()
         }
       }
-      if (s.module === 'develop' || s.module === 'retouch') {
+      if (s.module === 'develop' || s.module === 'retouch' || s.module === 'relight') {
         if (e.key === '\\') {
           e.preventDefault()
           return useDevelop.getState().toggleOriginal()
@@ -262,7 +263,7 @@ export default function App() {
     if (watch) void api().watchSet(watch).catch(() => undefined) // the watched folder is looked at again
   }, [])
   useEffect(() => {
-    if (module !== 'develop' && module !== 'retouch') return
+    if (module !== 'develop' && module !== 'retouch' && module !== 'relight') return
     void useDevelop.getState().open(activePhotoId)
   }, [module, activePhotoId])
   useEffect(() => {
@@ -274,7 +275,7 @@ export default function App() {
     useDevelop.setState({ selectedMask: null, showMask: false, selectedSpot: null, selectedRedEye: null, selectedRegion: null, picking: false, painting: false })
   }, [module])
   useEffect(() => {
-    if (module !== 'develop' && module !== 'retouch') return
+    if (module !== 'develop' && module !== 'retouch' && module !== 'relight') return
     if (useStore.getState().view === 'grid') {
       viewBeforeDevelop = 'grid'
       useStore.setState({ view: 'loupe' }) // the filmstrip keys step through photos
@@ -289,7 +290,7 @@ export default function App() {
     <div className="app" data-hide-left={hideLeft || undefined} data-hide-right={hideRight || undefined} data-hide-film={hideFilm || undefined} data-hide-top={hideTop || undefined} style={{ '--left-w': leftW + 'px', '--right-w': rightW + 'px', '--main-cols': `${hideLeft ? '' : leftW + 'px '}1fr${hideRight ? '' : ' ' + rightW + 'px'}` } as CSSProperties}>
       <ModuleBar />
       <MenuBar />
-      {module === 'library' || module === 'develop' || module === 'retouch' || module === 'book' || module === 'print' ? (
+      {module === 'library' || module === 'develop' || module === 'retouch' || module === 'relight' || module === 'book' || module === 'print' ? (
         <>
           {module === 'print' ? (
             <PrintModule />
@@ -302,14 +303,14 @@ export default function App() {
               </section>
               <BookRight />
             </main>
-          ) : module === 'develop' || module === 'retouch' ? (
+          ) : module === 'develop' || module === 'retouch' || module === 'relight' ? (
             <main className="main">
               <PanelEdges />
-              <DevelopLeft retouch={module === 'retouch'} />
+              <DevelopLeft retouch={module === 'retouch' || module === 'relight'} />
               <section className="center" aria-label="Edit">
                 <DevelopStage onImage={onDevImage} />
               </section>
-              {module === 'retouch' ? <RetouchRight /> : <DevelopRight img={devImg} />}
+              {module === 'relight' ? <RelightRight /> : module === 'retouch' ? <RetouchRight /> : <DevelopRight img={devImg} />}
             </main>
           ) : (
             <main className="main">

@@ -2,6 +2,9 @@ mod backups;
 mod realcheck;
 mod dngout;
 mod denoise;
+mod bokeh;
+mod deep;
+mod relight;
 mod dcp;
 mod watermarks;
 mod depth;
@@ -143,6 +146,21 @@ impl AppState {
         let cat = g.as_mut().ok_or_else(|| "No catalog is open.".to_string())?;
         f(cat)
     }
+}
+
+/// Load the depth and subject models in the background (the first load takes several seconds), when a panel that uses them is opened.
+#[tauri::command]
+async fn warm_models(depth: bool, subject: bool) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if depth {
+            depth::warm();
+        }
+        if subject {
+            subject::warm();
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 #[derive(Serialize)]
@@ -3489,6 +3507,7 @@ pub fn run() {
             mask_subject,
             mask_person,
             mask_depth,
+            warm_models,
             mask_object,
             advise_photo,
             enlarge_preview,

@@ -42,7 +42,35 @@ The only things Lucent Raw ever writes next to your photos are things you ask fo
 
 ## 2. Starting the program
 
-At the time of writing, a ready-to-install version of Lucent Raw (an installer you can double-click) **has not been made yet**. The program runs from the project folder by the person who is building it. If you are that person, the developer guide explains how to start it. Everything below describes the program once it is running.
+Lucent Raw comes as an installer you double-click (Windows) or a .deb or AppImage (Linux). They are on the project's Releases page. Everything below describes the program once it is running. If you are building it yourself, the developer guide explains how to start it.
+
+### What computer you need
+
+| | Minimum (an estimate; not tried) | Recommended | Comfortable for big files (45 MP and up, 16-bit, AI tools) |
+| --- | --- | --- | --- |
+| Processor | 4 cores, from about 2015 | 6 cores, from about 2019 | 8 or more cores |
+| Memory | 8 GB | 16 GB | 32 GB |
+| Disk | An SSD with a few GB free | An SSD | A fast SSD (NVMe) for the catalog and previews |
+| Screen | 1920 x 1080 is comfortable; smaller screens have not been checked | 1920 x 1080 | 2560 x 1440 or bigger |
+| Graphics card | Not used | Not used | Not used |
+
+**What was measured.** Everything below was measured on one old laptop: an Intel Core i7-6700HQ (2015, 4 cores, 8 threads, 2.6 GHz), 32 GB of memory, an SSD and Windows 11. Nothing weaker has been tried, so the "minimum" column is an estimate from these numbers, not a promise.
+
+| On that laptop, with an 18 megapixel Canon RAW (5184 x 3456) | Time |
+| --- | --- |
+| Open a RAW at full size | 2.3 s |
+| Export at full size with a simple edit, 8-bit TIFF / 16-bit TIFF | about 2.5 s / 3.3 s |
+| Export with Relight and Lens blur as well, 8-bit / 16-bit | 5.1 s / 5.6 s |
+| Relight (two lights, with depth), at full size | 1.4 s |
+| Lens blur on the whole picture, at full size | 1.8 s |
+| The depth model, the first time after the program starts | about 8 s (it now loads in the background when you open the Relight tab or Masks) |
+| The subject model, the first time after the program starts | a few seconds |
+
+- **Memory.** The program on its own, with an empty catalog, uses about 450 MB. Exporting the 18 megapixel photo above took about 0.9 GB more for the picture work. Bigger photos need roughly in proportion: about 2.2 GB for 45 megapixels and 3 GB for 61 megapixels (an estimate, not measured). AI Denoise and AI enlarging need more; I have not measured them.
+- **The processor does the work.** The AI tools (subject, sky, depth, denoise, enlarge) run on the processor, so more cores help and a graphics card does not. The graphics card only draws the window.
+- **Disk.** The program takes about 0.4 GB once installed. Previews and smart previews are added as you import, so they grow with your library; keep the catalog on an SSD. A 16-bit TIFF is about twice the size of the 8-bit one (107 MB against 53 MB for the photo above).
+- **Windows.** Windows 10 or 11, 64-bit, with Microsoft's WebView2 (already on Windows 11 and on up-to-date Windows 10).
+- **Linux.** 64-bit, with WebKitGTK 4.1 (the builds are made on Ubuntu 22.04, so use that or newer). Print and display profiles do not work on Linux.
 
 The first time it starts it makes an empty catalog in its own folder (inside the Windows application data folder). It does not touch any photos until you import some.
 
@@ -477,6 +505,12 @@ The single letters (D, G, E, P, X, U, B, L, J, C, Z) can be changed in Preferenc
 
 **Develop > Detail > Noise reduction > AI Denoise** is a slider that cleans the photo with a model running on this computer (first time a few seconds, longer at 1:1 or in an export of a large photo). **Watermark images** you choose in Export are copied into the program's own folder, so they keep working if you move or delete the original; "Use one kept earlier" brings back any you used before, and "Forget this one" removes it.
 
+**Blur the background:** in Develop > Masks press **Blur the background**. The program finds the main subject and blurs everything else, as a lens with a wide aperture would. Move **Lens blur** for the strength, choose a **Blur shape** (a round disc, soap bubble, ring, or the shape of a 5, 6 or 8 blade lens, a star or a heart) and **Highlight glow** to keep bright points bright.
+
+**16-bit export:** in Export, with the format set to PNG or TIFF, **Bits per colour** can be set to 16 bit. The file is twice the size and keeps smooth skies and gradients smooth. A RAW photo is developed at full 16-bit depth. Turning, lens fixes, cropping, size, colour and tone are made in 16 bits; masks, detail, effects, sharpening, the watermark and AI enlarging are made in 8 bits and only their change is added to the 16-bit picture, so they can still show faint steps where they work.
+
+**Relight:** the **Relight** tab adds virtual lights after the photo was taken: press **Add a light** (up to four) and set its brightness (negative darkens), place it with Across, Down and Height, and choose its Reach and Colour. You can also **drag the light on the photo** (or move it with the arrow keys); a ring shows how far it reaches. **Measure depth** lets the light follow the shapes in the photo. It shades the picture; it cannot cast shadows from objects.
+
 **Photo menu:** *AI Denoise* makes a cleaner copy of the open photo; *Merge to HDR* and *Merge to panorama* join selected photos into a new picture. These make a new JPEG beside the first photo, add it to the catalog and leave the originals alone.
 
 **Print:** the Print tab (File > Print, Ctrl+P) lays the selected photos on pages (paper, orientation, margins, photos across and down, copies) and sends them to a printer or to Microsoft Print to PDF.
@@ -496,7 +530,7 @@ Lucent Raw is not yet a complete replacement for a large professional photo cata
 - A choice of languages (English only) and dragging panels into a new order (solo mode and open all or close all are there).
 - Spreads, covers and printer colour in the Book.
 - 1:1 previews.
-- Closed-eye detection in Cull; AVIF, DNG or 16-bit export.
+- Closed-eye detection in Cull; AVIF export.
 - A working colour space wider than sRGB.
 - Tried on real photos (Canon EOS 600D, RAW): AI denoise, depth, subject, object, near, far and sky masks, face and eye finding, Copy as DNG, Compare, Survey, Book and Print. Find dust is stricter now but can still mark real detail on busy photos, so check every spot it adds. Not tried on real hardware: printers, a second screen, a tethered camera, merges to HDR or panorama. Please tell me what looks wrong.
 - Automatic checking of the catalog (backups are automatic; the check for problems is still a button).

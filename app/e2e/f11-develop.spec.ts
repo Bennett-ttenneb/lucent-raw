@@ -2451,6 +2451,21 @@ test.describe('F06 masks: select automatically', () => {
     await expect(history(page).getByRole('button', { name: /Add background/ })).toHaveCount(1)
   })
 
+  test('AM5 Blur the background makes a background mask with a blur, and the shape and glow can be chosen', async ({ page }) => {
+    await openDevelop(page)
+    await panel(page).getByRole('button', { name: 'Blur the background', exact: true }).click()
+    await expect(list(page)).toContainText('Background 1')
+    await expect(history(page).getByRole('button', { name: /Blur the background/ })).toHaveCount(1)
+    await expect(page.getByRole('slider', { name: 'Lens blur', exact: true })).toHaveValue('60')
+    const shape = panel(page).getByRole('combobox', { name: 'Blur shape' })
+    await expect(shape).toHaveValue('1')
+    await shape.selectOption({ label: 'Hexagon' })
+    await expect(history(page).getByRole('button', { name: /Blur shape/ })).toHaveCount(1)
+    await expect(page.getByRole('slider', { name: 'Highlight glow', exact: true })).toHaveValue('50')
+    await shape.selectOption({ label: 'Smooth' })
+    await expect(page.getByRole('slider', { name: 'Highlight glow', exact: true })).toHaveCount(0)
+  })
+
   test('AM3 Sky has a sensitivity slider that is saved with the mask', async ({ page }) => {
     await openDevelop(page)
     await auto(page, '+ Sky').click()

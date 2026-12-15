@@ -12,7 +12,7 @@ import { DEFAULT_RECIPE, type AutoSettings, type Portrait, type MaskOp, type Mas
 
 export { DEFAULT_RECIPE }
 
-export type SliderKey = Exclude<keyof Recipe, 'profile' | 'profileAmount' | 'crop' | 'curve' | 'curveRed' | 'curveGreen' | 'curveBlue' | 'parametric' | 'grading' | 'calibration' | 'hsl' | 'detail' | 'effects' | 'masks' | 'spots' | 'redEyes' | 'portraits' | 'geometry'>
+export type SliderKey = Exclude<keyof Recipe, 'profile' | 'profileAmount' | 'crop' | 'curve' | 'curveRed' | 'curveGreen' | 'curveBlue' | 'parametric' | 'grading' | 'calibration' | 'hsl' | 'detail' | 'effects' | 'masks' | 'spots' | 'redEyes' | 'portraits' | 'geometry' | 'relight'>
 
 export interface SliderDef {
   key: SliderKey
@@ -176,7 +176,12 @@ export const MASK_ADJUSTMENTS: AdjustDef[] = [
   { key: 'blur', label: 'Lens blur', min: 0, max: 100, step: 1, digits: 0 },
 ]
 
-export const NO_ADJUST: LocalAdjust = { exposure: 0, contrast: 0, highlights: 0, shadows: 0, saturation: 0, temperature: 0, sharpness: 0, noise: 0, blur: 0 }
+/** The looks a lens blur can have (the number is what the recipe keeps). */
+export const BLUR_SHAPES = ['Smooth', 'Round disc', 'Soap bubble', 'Ring', 'Pentagon', 'Hexagon', 'Octagon', 'Star', 'Heart']
+export const BLUR_SHAPE_DEF: AdjustDef = { key: 'blurShape', label: 'Blur shape', min: 0, max: 8, step: 1, digits: 0 }
+export const BLUR_GLOW_DEF: AdjustDef = { key: 'blurGlow', label: 'Highlight glow', min: 0, max: 100, step: 1, digits: 0 }
+
+export const NO_ADJUST: LocalAdjust = { exposure: 0, contrast: 0, highlights: 0, shadows: 0, saturation: 0, temperature: 0, sharpness: 0, noise: 0, blur: 0, blurShape: 0, blurGlow: 0 }
 
 let maskCounter = 0
 export const newMaskId = () => `m${Date.now().toString(36)}${(maskCounter++).toString(36)}${Math.random().toString(36).slice(2, 6)}`
@@ -399,6 +404,7 @@ export function recipesEqual(a: Recipe, b: Recipe): boolean {
     JSON.stringify(a.spots) === JSON.stringify(b.spots) &&
     JSON.stringify(a.redEyes) === JSON.stringify(b.redEyes) &&
     JSON.stringify(a.portraits) === JSON.stringify(b.portraits) &&
+    JSON.stringify(a.relight ?? DEFAULT_RECIPE.relight) === JSON.stringify(b.relight ?? DEFAULT_RECIPE.relight) &&
     GEOMETRY_KEYS.every((k) => a.geometry[k] === b.geometry[k]) &&
     JSON.stringify(a.geometry.profile ?? null) === JSON.stringify(b.geometry.profile ?? null) &&
     (['curve', 'curveRed', 'curveGreen', 'curveBlue'] as const).every((k) => JSON.stringify(a[k] ?? []) === JSON.stringify(b[k] ?? [])) &&
@@ -554,7 +560,7 @@ interface DevelopStore {
   toggleOriginal(): void
   addMask(type: MaskType): Promise<void>
   /** Subject and Background find the main subject (a moment's work for the model); Sky is found from the colours. */
-  addAutoMask(kind: 'subject' | 'background' | 'sky' | 'near' | 'far'): Promise<void>
+  addAutoMask(kind: 'subject' | 'background' | 'sky' | 'near' | 'far', adjust?: Partial<LocalAdjust>): Promise<void>
   /** A part of the people in the picture (their skin, hair, eyes, lips, brows, neck, teeth or clothes), found by the face parser, as a mask. */
   addPersonMask(part: PersonPart): Promise<void>
   /** Pointing at an object makes a mask of it: the next click on the picture finds the object under it. */
@@ -1082,7 +1088,7 @@ export const useDevelop = create<DevelopStore>((set, get) => ({
     }
   },
 
-  async addAutoMask(kind) {
+  async addAutoMask(kind, adjust) {
     if (kind === 'sky') return get().addMask('sky')
     if (kind === 'near' || kind === 'far') return get().addDepthMask(kind)
     const { recipe, photoId } = get()
@@ -1096,10 +1102,10 @@ export const useDevelop = create<DevelopStore>((set, get) => ({
       if (now.masks.length >= MAX_MASKS) return
       const label = kind === 'subject' ? 'Subject' : 'Background'
       const n = now.masks.filter((m) => m.name.startsWith(label)).length + 1
-      const mask: Mask = { id: newMaskId(), name: `${label} ${n}`, visible: true, invert: kind === 'background', shape: { type: 'subject', map }, parts: [], adjust: { ...NO_ADJUST } }
+      const mask: Mask = { id: newMaskId(), name: `${label} ${n}`, visible: true, invert: kind === 'background', shape: { type: 'subject', map }, parts: [], adjust: { ...NO_ADJUST, ...adjust } }
       set({ selectedMask: mask.id, selectedPart: null, picking: false, showMask: true, selectedSpot: null, spotTool: false, redEyeTool: false, selectedRedEye: null, portraitTool: false, selectedRegion: null })
       get().live({ masks: [...now.masks, mask] })
-      await get().commit({ label: `Add ${label.toLowerCase()}`, deltaText: null, valueText: mask.name })
+      await get().commit({ label: adjust?.blur ? 'Blur the background' : `Add ${label.toLowerCase()}`, deltaText: null, valueText: mask.name })
     } catch (e) {
       set({ error: (e as Error).message })
     } finally {

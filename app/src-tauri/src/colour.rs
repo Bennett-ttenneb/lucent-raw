@@ -57,6 +57,24 @@ fn convert(img: &RgbImage, from: &ColorProfile, to: &ColorProfile) -> Result<Rgb
     RgbImage::from_raw(img.width(), img.height(), out).ok_or_else(|| "colour conversion changed the size".to_string())
 }
 
+fn convert16(img: &crate::deep::Img16, from: &ColorProfile, to: &ColorProfile) -> Result<crate::deep::Img16, String> {
+    let options = TransformOptions { rendering_intent: RenderingIntent::RelativeColorimetric, ..Default::default() };
+    let t = from.create_transform_16bit(Layout::Rgb, to, Layout::Rgb, options).map_err(|e| e.to_string())?;
+    let mut out = vec![0u16; img.as_raw().len()];
+    t.transform(img.as_raw(), &mut out).map_err(|e| e.to_string())?;
+    crate::deep::Img16::from_raw(img.width(), img.height(), out).ok_or_else(|| "colour conversion changed the size".to_string())
+}
+
+/// `for_export` on a 16-bit picture.
+pub fn for_export16(img: &crate::deep::Img16, space: Space) -> Result<(crate::deep::Img16, Vec<u8>), String> {
+    let target = space.profile();
+    let icc = target.encode().map_err(|e| e.to_string())?;
+    if space == Space::Srgb {
+        return Ok((img.clone(), icc));
+    }
+    Ok((convert16(img, &Space::Srgb.profile(), &target)?, icc))
+}
+
 /// A photo's own colours in sRGB, if it carries a profile that is not sRGB. `None` means "leave it as it is": no profile,
 /// an sRGB one, one that is not an RGB profile, or one that cannot be read.
 pub fn embedded_to_srgb(img: &RgbImage, icc: &[u8]) -> Option<RgbImage> {

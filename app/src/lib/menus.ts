@@ -64,7 +64,7 @@ export function menusFor(module: ModuleId, hasPhoto: boolean, hasCopied: boolean
   const ui = () => useStore.getState()
   const dev = () => useDevelop.getState()
   const lay = () => useLayout.getState()
-  const editing = module === 'develop' || module === 'retouch'
+  const editing = module === 'develop' || module === 'retouch' || module === 'relight'
   const photoOnly = hasPhoto ? undefined : 'Select a photo first'
   const library = module === 'library'
 
@@ -197,6 +197,7 @@ export function menusFor(module: ModuleId, hasPhoto: boolean, hasCopied: boolean
     { label: 'Library', run: go('library') },
     { label: 'Develop', run: go('develop'), disabled: photoOnly },
     { label: 'Retouch', run: go('retouch'), disabled: photoOnly },
+    { label: 'Relight', run: go('relight'), disabled: photoOnly },
     { label: 'Book', run: go('book') },
     { label: 'Print', keys: 'Ctrl+P', run: go('print'), disabled: photoOnly },
     'line',

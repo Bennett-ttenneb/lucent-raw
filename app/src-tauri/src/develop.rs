@@ -12,7 +12,8 @@ use crate::portrait::{self, Portrait};
 use crate::presence;
 use crate::redeye::{self, RedEye};
 use crate::spots::{self, Spot};
-use image::{Rgb, RgbImage};
+use crate::deep::{Buf, Sample};
+use image::{Pixel, Rgb, RgbImage};
 use serde::{Deserialize, Serialize};
 
 pub const PROCESS_VERSION: i64 = 1;
@@ -446,6 +447,8 @@ pub struct Recipe {
     pub portraits: Vec<Portrait>,
     /// Lens corrections and transform, applied before the crop.
     pub geometry: Geometry,
+    /// Virtual lights (the Relight module), applied after the local adjustments.
+    pub relight: crate::relight::Relight,
     pub crop: Crop,
 }
 
@@ -482,6 +485,7 @@ impl Default for Recipe {
             red_eyes: Vec::new(),
             portraits: Vec::new(),
             geometry: Geometry::default(),
+            relight: crate::relight::Relight::default(),
             crop: Crop::default(),
         }
     }
@@ -530,6 +534,7 @@ impl Recipe {
             red_eyes: redeye::sanitize_red_eyes(&self.red_eyes),
             portraits: self.portraits.iter().take(portrait::MAX_PORTRAITS).map(Portrait::sanitized).collect(),
             geometry: self.geometry.sanitized(),
+            relight: self.relight.sanitized(),
             crop: Crop { aspect, angle: c(self.crop.angle, -45.0, 45.0), rect: self.crop.rect.and_then(CropRect::sanitized) },
         }
     }
@@ -867,12 +872,20 @@ pub fn apply_profile(c: [f32; 3], p: &ProfileLook, amount: f32) -> [f32; 3] {
 }
 /// Apply white balance, exposure, tone, vibrance and saturation.
 pub fn apply_tone(img: &RgbImage, recipe: &Recipe) -> RgbImage {
+    apply_tone_t(img, recipe)
+}
+
+/// The same on 8-bit or 16-bit samples (the output has the depth of the input).
+pub fn apply_tone_t<T: Sample>(img: &Buf<T>, recipe: &Recipe) -> Buf<T>
+where
+    Rgb<T>: Pixel<Subpixel = T>,
+{
     let r = recipe.sanitized();
     if !r.has_tone_edits() {
         return img.clone();
     }
-    // 8-bit decode table, linear light
-    let lin: Vec<f32> = (0..256).map(|v| srgb_to_linear(v as f32 / 255.0)).collect();
+    // decode table, linear light
+    let lin: Vec<f32> = (0..=T::MAX as usize).map(|v| srgb_to_linear(v as f32 / T::MAX)).collect();
     // encode table: linear 0..1 to sRGB. A table beats a powf per channel per pixel by a wide margin.
     const ENC_N: usize = 4096;
     let enc_lut: Vec<f32> = (0..=ENC_N).map(|i| linear_to_srgb(i as f32 / ENC_N as f32)).collect();
@@ -940,11 +953,11 @@ pub fn apply_tone(img: &RgbImage, recipe: &Recipe) -> RgbImage {
 
     let (w, h) = (img.width() as usize, img.height() as usize);
     let src = img.as_raw();
-    let mut out = vec![0u8; src.len()];
+    let mut out = vec![T::from_f32(0.0); src.len()];
     par_bands(&mut out, w * 3, |y0, band| {
         let from = y0 * w * 3;
         for (sp, dp) in src[from..from + band.len()].chunks_exact(3).zip(band.chunks_exact_mut(3)) {
-            let mut l = [lin[sp[0] as usize] * gr * ev, lin[sp[1] as usize] * gg * ev, lin[sp[2] as usize] * gb * ev];
+            let mut l = [lin[sp[0].idx()] * gr * ev, lin[sp[1].idx()] * gg * ev, lin[sp[2].idx()] * gb * ev];
             if let Some((d, amount)) = &camera_look {
                 l = d.apply(l, *amount);
             }
@@ -979,12 +992,12 @@ pub fn apply_tone(img: &RgbImage, recipe: &Recipe) -> RgbImage {
             if grading {
                 c = grade_pixel(c, &r.grading);
             }
-            dp[0] = (c[0] * 255.0 + 0.5) as u8;
-            dp[1] = (c[1] * 255.0 + 0.5) as u8;
-            dp[2] = (c[2] * 255.0 + 0.5) as u8;
+            dp[0] = T::from_f32(c[0] * T::MAX);
+            dp[1] = T::from_f32(c[1] * T::MAX);
+            dp[2] = T::from_f32(c[2] * T::MAX);
         }
     });
-    RgbImage::from_raw(w as u32, h as u32, out).expect("same size as the input")
+    Buf::<T>::from_raw(w as u32, h as u32, out).expect("same size as the input")
 }
 
 // ---- detail: sharpening and noise reduction -----------------------------------------------
@@ -1440,7 +1453,10 @@ pub fn crop_size(w: u32, h: u32, crop: &Crop) -> (u32, u32) {
     (((2.0 * a).floor() as u32).max(1), ((2.0 * b).floor() as u32).max(1))
 }
 
-pub fn apply_crop(img: &RgbImage, crop: &Crop) -> RgbImage {
+pub fn apply_crop<T: Sample>(img: &Buf<T>, crop: &Crop) -> Buf<T>
+where
+    Rgb<T>: Pixel<Subpixel = T>,
+{
     let angle = if crop.angle.is_finite() { crop.angle.clamp(-45.0, 45.0) } else { 0.0 };
     let (w, h) = (img.width() as f32, img.height() as f32);
     let r = aspect_value(&crop.aspect, img.width(), img.height());
@@ -1465,7 +1481,7 @@ pub fn apply_crop(img: &RgbImage, crop: &Crop) -> RgbImage {
     }
     let (sin, cos) = (th.sin(), th.cos());
     let row_bytes = ow as usize * 3;
-    let mut out = vec![0u8; row_bytes * oh as usize];
+    let mut out = vec![T::from_f32(0.0); row_bytes * oh as usize];
     par_bands(&mut out, row_bytes, |y0, band| {
         for (ry, row) in band.chunks_exact_mut(row_bytes).enumerate() {
             let dy = (y0 + ry) as f32 + 0.5 - oh as f32 / 2.0;
@@ -1477,20 +1493,23 @@ pub fn apply_crop(img: &RgbImage, crop: &Crop) -> RgbImage {
             }
         }
     });
-    RgbImage::from_raw(ow, oh, out).expect("same size as the frame")
+    Buf::<T>::from_raw(ow, oh, out).expect("same size as the frame")
 }
 
-fn bilinear(img: &RgbImage, x: f32, y: f32) -> Rgb<u8> {
+fn bilinear<T: Sample>(img: &Buf<T>, x: f32, y: f32) -> Rgb<T>
+where
+    Rgb<T>: Pixel<Subpixel = T>,
+{
     let (w, h) = (img.width() as i32, img.height() as i32);
     let (x0, y0) = (x.floor() as i32, y.floor() as i32);
     let (fx, fy) = (x - x0 as f32, y - y0 as f32);
     let px = |xx: i32, yy: i32| img.get_pixel(xx.clamp(0, w - 1) as u32, yy.clamp(0, h - 1) as u32).0;
     let (p00, p10, p01, p11) = (px(x0, y0), px(x0 + 1, y0), px(x0, y0 + 1), px(x0 + 1, y0 + 1));
-    let mut o = [0u8; 3];
+    let mut o = [T::from_f32(0.0); 3];
     for i in 0..3 {
-        let top = p00[i] as f32 * (1.0 - fx) + p10[i] as f32 * fx;
-        let bot = p01[i] as f32 * (1.0 - fx) + p11[i] as f32 * fx;
-        o[i] = (top * (1.0 - fy) + bot * fy + 0.5) as u8;
+        let top = p00[i].into() * (1.0 - fx) + p10[i].into() * fx;
+        let bot = p01[i].into() * (1.0 - fx) + p11[i].into() * fx;
+        o[i] = T::from_f32(top * (1.0 - fy) + bot * fy);
     }
     Rgb(o)
 }
@@ -1547,6 +1566,7 @@ pub fn render(img: &RgbImage, recipe: &Recipe) -> RgbImage {
     let toned = apply_tone(base, &r);
     let (w, h) = (toned.width(), toned.height());
     let masked = masks::apply_masks(&toned, &r.masks, 0, 0, w, h);
+    let masked = if crate::relight::any(&r.relight) { crate::relight::apply(&masked, &r.relight, 0, 0, w, h) } else { masked };
     let present;
     let masked: &RgbImage = if r.clarity.abs() > 1e-4 || r.texture.abs() > 1e-4 {
         present = presence::apply_clarity_texture(&masked, r.clarity, r.texture, scale);
@@ -1598,6 +1618,7 @@ pub fn render_region(img: &RgbImage, recipe: &Recipe, x: u32, y: u32, w: u32, h:
     };
     let toned = apply_tone(padded, &r);
     let masked = masks::apply_masks(&toned, &r.masks, x0, y0, full_w, full_h);
+    let masked = if crate::relight::any(&r.relight) { crate::relight::apply(&masked, &r.relight, x0, y0, full_w, full_h) } else { masked };
     let present;
     let masked: &RgbImage = if r.clarity.abs() > 1e-4 || r.texture.abs() > 1e-4 {
         present = presence::apply_clarity_texture(&masked, r.clarity, r.texture, scale);

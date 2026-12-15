@@ -1,0 +1,184 @@
+//! Relight: virtual lights added to a photo after it was taken. Each light sits at a place over the picture, at a height above it, and
+//! brightens (or, with a negative brightness, darkens) the surfaces that face it and are near it. How surfaces face is worked out from
+//! the depth map the depth model made (white near, black far), treated as a relief: the more "relief", the more the picture is like a
+//! shape in space and the more the light rakes across it. With no depth map the picture is a flat wall and a light makes a pool of light.
+//! This is shading, not a re-render: it cannot cast shadows from objects or know what is behind them.
+
+use image::{GrayImage, RgbImage};
+use serde::{Deserialize, Serialize};
+
+pub const MAX_LIGHTS: usize = 4;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Light {
+    /// Where the light is over the picture, as fractions of its width and height.
+    pub x: f32,
+    pub y: f32,
+    /// How high above the picture, in picture widths (0.05 close, 2 far).
+    pub height: f32,
+    /// How far the light reaches, in picture widths.
+    pub size: f32,
+    /// -100 (darkens) to 100 (about two stops at the brightest spot).
+    pub brightness: f32,
+    pub colour: [u8; 3],
+}
+
+impl Default for Light {
+    fn default() -> Self {
+        Light { x: 0.5, y: 0.35, height: 0.5, size: 0.6, brightness: 50.0, colour: [255, 244, 224] }
+    }
+}
+
+impl Light {
+    fn sanitized(&self) -> Light {
+        let c = |v: f32, lo: f32, hi: f32, d: f32| if v.is_finite() { v.clamp(lo, hi) } else { d };
+        Light { x: c(self.x, -0.5, 1.5, 0.5), y: c(self.y, -0.5, 1.5, 0.35), height: c(self.height, 0.05, 2.0, 0.5), size: c(self.size, 0.05, 3.0, 0.6), brightness: c(self.brightness, -100.0, 100.0, 0.0), colour: self.colour }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Relight {
+    /// The depth map as text (see subject.rs); empty means the picture is a flat wall.
+    pub depth: String,
+    /// 0..100: how much the depth map is used as a shape in space.
+    pub relief: f32,
+    pub lights: Vec<Light>,
+}
+
+impl Default for Relight {
+    fn default() -> Self {
+        Relight { depth: String::new(), relief: 50.0, lights: Vec::new() }
+    }
+}
+
+impl Relight {
+    pub fn sanitized(&self) -> Relight {
+        Relight {
+            depth: if crate::subject::decode(&self.depth).is_some() { self.depth.clone() } else { String::new() },
+            relief: if self.relief.is_finite() { self.relief.clamp(0.0, 100.0) } else { 50.0 },
+            lights: self.lights.iter().take(MAX_LIGHTS).map(Light::sanitized).collect(),
+        }
+    }
+}
+
+pub fn any(r: &Relight) -> bool {
+    r.lights.iter().any(|l| l.brightness.abs() >= 0.5)
+}
+
+fn srgb_to_linear(v: f32) -> f32 {
+    if v <= 0.04045 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+}
+fn linear_to_srgb(v: f32) -> f32 {
+    let v = v.clamp(0.0, 1.0);
+    if v <= 0.003_130_8 { v * 12.92 } else { 1.055 * v.powf(1.0 / 2.4) - 0.055 }
+}
+
+/// The picture lit by the lights. `img` is the window of the whole picture (`fw` by `fh`) that starts at (ox, oy).
+pub fn apply(img: &RgbImage, rl: &Relight, ox: u32, oy: u32, fw: u32, fh: u32) -> RgbImage {
+    let r = rl.sanitized();
+    if !any(&r) || fw == 0 || fh == 0 {
+        return img.clone();
+    }
+    let depth: Option<GrayImage> = crate::subject::decode(&r.depth);
+    let relief = r.relief / 100.0 * 0.35; // how tall the nearest thing stands over the farthest, in picture widths
+    let long = fw.max(fh) as f32;
+    let (aw, ah) = (fw as f32 / long, fh as f32 / long);
+    let lut: Vec<f32> = (0..256).map(|v| srgb_to_linear(v as f32 / 255.0)).collect();
+    let z_at = |u: f32, v: f32| depth.as_ref().map(|d| crate::depth::sample(d, u.clamp(0.0, 1.0), v.clamp(0.0, 1.0)) * relief).unwrap_or(0.0);
+    let step = 1.5 / 128.0;
+    let (w, h) = img.dimensions();
+    let mut buf = vec![0u8; w as usize * h as usize * 3];
+    let threads = crate::perf::threads(false).clamp(1, 16);
+    let rows_per = (h as usize).div_ceil(threads);
+    std::thread::scope(|s| {
+        for (ci, chunk) in buf.chunks_mut(rows_per * w as usize * 3).enumerate() {
+            let (r, z_at, lut) = (&r, &z_at, &lut);
+            let has_depth = depth.is_some();
+            s.spawn(move || {
+                for (ry, row) in chunk.chunks_exact_mut(w as usize * 3).enumerate() {
+                    let y = (ci * rows_per + ry) as u32;
+                    let v = (oy + y) as f32 / fh as f32 + 0.5 / fh as f32;
+                    for x in 0..w {
+                        let u = (ox + x) as f32 / fw as f32 + 0.5 / fw as f32;
+                        let p = [u * aw, v * ah, z_at(u, v)];
+                        // the way the surface faces, from how the relief changes to the right and downward
+                        let (dzdx, dzdy) = if has_depth { ((z_at(u + step, v) - z_at(u - step, v)) / (2.0 * step * aw), (z_at(u, v + step) - z_at(u, v - step)) / (2.0 * step * ah)) } else { (0.0, 0.0) };
+                        let nl = (1.0 + dzdx * dzdx + dzdy * dzdy).sqrt();
+                        let n = [-dzdx / nl, -dzdy / nl, 1.0 / nl];
+                        let mut gain = [0f32; 3];
+                        for l in &r.lights {
+                            let lp = [l.x * aw, l.y * ah, l.height];
+                            let d = [lp[0] - p[0], lp[1] - p[1], lp[2] - p[2]];
+                            let dist = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt().max(1e-3);
+                            let lambert = ((n[0] * d[0] + n[1] * d[1] + n[2] * d[2]) / dist).max(0.0);
+                            let q = dist / l.size;
+                            let a = l.brightness / 100.0 * 2.0 * lambert / (1.0 + q * q);
+                            for c in 0..3 {
+                                gain[c] += a * l.colour[c] as f32 / 255.0;
+                            }
+                        }
+                        let px = img.get_pixel(x, y);
+                        for c in 0..3 {
+                            let lin = lut[px[c] as usize];
+                            let lit = if gain[c] >= 0.0 { lin * (1.0 + gain[c]) + gain[c] * 0.01 } else { lin * (1.0 + gain[c]).max(0.0) };
+                            row[x as usize * 3 + c] = (linear_to_srgb(lit) * 255.0 + 0.5) as u8;
+                        }
+                    }
+                }
+            });
+        }
+    });
+    let out = RgbImage::from_raw(w, h, buf).expect("the size of the buffer");
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use image::Rgb;
+
+    fn grey() -> RgbImage {
+        RgbImage::from_pixel(100, 80, Rgb([100, 100, 100]))
+    }
+
+    #[test]
+    fn a_light_makes_a_pool_that_is_brightest_under_it_and_a_negative_one_darkens() {
+        let rl = Relight { lights: vec![Light { x: 0.5, y: 0.5, height: 0.3, size: 0.3, brightness: 80.0, ..Default::default() }], ..Default::default() };
+        let lit = apply(&grey(), &rl, 0, 0, 100, 80);
+        assert!(lit.get_pixel(50, 40)[0] > lit.get_pixel(5, 5)[0] + 20 && lit.get_pixel(5, 5)[0] >= 100, "{} {}", lit.get_pixel(50, 40)[0], lit.get_pixel(5, 5)[0]);
+        let dark = apply(&grey(), &Relight { lights: vec![Light { brightness: -80.0, x: 0.5, y: 0.5, height: 0.3, size: 0.3, ..Default::default() }], ..Default::default() }, 0, 0, 100, 80);
+        assert!(dark.get_pixel(50, 40)[0] < 80);
+        // no light, or a zero one, changes nothing
+        assert_eq!(apply(&grey(), &Relight::default(), 0, 0, 100, 80), grey());
+        assert_eq!(apply(&grey(), &Relight { lights: vec![Light { brightness: 0.0, ..Default::default() }], ..Default::default() }, 0, 0, 100, 80), grey());
+    }
+
+    #[test]
+    fn a_window_of_the_picture_gets_the_light_the_whole_would_and_the_input_is_made_safe() {
+        let rl = Relight { lights: vec![Light { x: 0.3, y: 0.4, brightness: 70.0, ..Default::default() }], ..Default::default() };
+        let whole = apply(&grey(), &rl, 0, 0, 100, 80);
+        let part = RgbImage::from_pixel(40, 30, Rgb([100, 100, 100]));
+        let win = apply(&part, &rl, 20, 10, 100, 80);
+        assert_eq!(win.get_pixel(5, 5), whole.get_pixel(25, 15));
+        let bad = Relight { depth: "garbage".into(), relief: f32::NAN, lights: vec![Light { brightness: 1e9, x: f32::NAN, ..Default::default() }; 9] }.sanitized();
+        assert!(bad.depth.is_empty() && bad.lights.len() == MAX_LIGHTS && bad.lights[0].brightness == 100.0 && bad.relief == 50.0);
+    }
+
+    #[test]
+    fn the_relief_makes_a_slope_catch_the_light_more_than_the_flat_does() {
+        // depth: near on the left (white) to far on the right, so the surface tilts toward a light on the right? the left is raised: it faces right
+        let mut d = image::GrayImage::new(128, 128);
+        for y in 0..128 {
+            for x in 0..128 {
+                d.put_pixel(x, y, image::Luma([(255 - x * 2) as u8]));
+            }
+        }
+        let text = crate::subject::encode(&d).unwrap();
+        let light = Light { x: 1.2, y: 0.5, height: 0.2, size: 1.5, brightness: 60.0, ..Default::default() };
+        let flat = apply(&grey(), &Relight { lights: vec![light.clone()], ..Default::default() }, 0, 0, 100, 80);
+        let sloped = apply(&grey(), &Relight { depth: text, relief: 100.0, lights: vec![light] }, 0, 0, 100, 80);
+        assert_ne!(flat, sloped);
+    }
+}

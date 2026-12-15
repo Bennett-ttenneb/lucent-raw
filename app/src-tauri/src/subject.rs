@@ -20,6 +20,11 @@ pub const MAX_TEXT: usize = 120_000;
 
 type Model = TypedRunnableModel;
 
+/// Load the model now, so the first use does not wait for it.
+pub fn warm() {
+    let _ = model();
+}
+
 fn model() -> Result<&'static Arc<Model>, String> {
     static CACHE: OnceLock<Result<Arc<Model>, String>> = OnceLock::new();
     CACHE

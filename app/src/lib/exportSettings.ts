@@ -22,7 +22,7 @@ import {
 export const DEFAULT_WATERMARK: ExportWatermark = { kind: 'none', text: '© Your name', imagePath: '', anchor: 'bottomRight', size: 3, opacity: 70, margin: 2, colour: [255, 255, 255], shadow: true }
 export const DEFAULT_CAPTION: ExportCaption = { show: false, camera: true, lens: true, focal: true, aperture: true, shutter: true, iso: true, date: false, note: '', layout: 'grouped', separator: 'dot', spacing: 2, weight: 'regular', size: 1.6 }
 export const DEFAULT_BORDER: ExportBorder = { enabled: false, width: 4, colour: [255, 255, 255], caption: DEFAULT_CAPTION, captionColour: null }
-export const DEFAULT_EXPORT: ExportSettings = { format: 'jpeg', quality: 85, longEdge: 2048, sizeMode: 'longEdge', width: 2048, height: 2048, percent: 50, megapixels: 4, dpi: 300, colourSpace: 'srgb', nameTemplate: '{name}', sharpen: 'none', watermark: DEFAULT_WATERMARK, border: DEFAULT_BORDER, enlarge: 'none', cameraInfo: true, metadata: 'none', canvasW: 0, canvasH: 0, canvasFit: 'crop', canvasColour: [0, 0, 0] }
+export const DEFAULT_EXPORT: ExportSettings = { format: 'jpeg', quality: 85, longEdge: 2048, sizeMode: 'longEdge', width: 2048, height: 2048, percent: 50, megapixels: 4, dpi: 300, colourSpace: 'srgb', bitDepth: 8, nameTemplate: '{name}', sharpen: 'none', watermark: DEFAULT_WATERMARK, border: DEFAULT_BORDER, enlarge: 'none', cameraInfo: true, metadata: 'none', canvasW: 0, canvasH: 0, canvasFit: 'crop', canvasColour: [0, 0, 0] }
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T
 const num = (v: unknown, lo: number, hi: number, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d)
@@ -40,8 +40,10 @@ export function normaliseSettings(raw: unknown): ExportSettings {
   const b = obj(r.border)
   const c = obj(b.caption)
   const d = DEFAULT_EXPORT
+  const format = one<ExportFormat>(r.format, EXPORT_FORMATS.map((f) => f.id), d.format)
   return {
-    format: one<ExportFormat>(r.format, EXPORT_FORMATS.map((f) => f.id), d.format),
+    format,
+    bitDepth: r.bitDepth === 16 && (format === 'png' || format === 'tiff') ? 16 : 8,
     quality: Math.round(num(r.quality, 10, 100, d.quality)),
     longEdge: Math.round(num(r.longEdge, 0, 20000, d.longEdge)),
     sizeMode: one<SizeMode>(r.sizeMode, SIZE_MODES.map((m) => m.id), d.sizeMode),

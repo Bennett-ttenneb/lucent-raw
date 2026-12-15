@@ -602,6 +602,8 @@ export interface ExportSettings {
   /** pixels to the inch written into the file (36 to 2400) */
   dpi: number
   colourSpace: ColourSpace
+  /** bits a colour in the file; 16 only for PNG and TIFF */
+  bitDepth: 8 | 16
   nameTemplate: string
   sharpen: SharpenFor
   watermark: ExportWatermark
@@ -645,6 +647,28 @@ export interface CropRect {
 export interface DcpItem {
   id: string
   label: string
+}
+
+/** A virtual light (the Relight module). */
+export interface RelightLight {
+  /** Where it is over the picture, as fractions of the width and the height */
+  x: number
+  y: number
+  /** How high above the picture, in picture widths */
+  height: number
+  /** How far it reaches, in picture widths */
+  size: number
+  /** -100 darkens, 100 is about two stops at the brightest spot */
+  brightness: number
+  colour: [number, number, number]
+}
+
+export interface Relight {
+  /** The depth map as text; empty means a flat wall */
+  depth: string
+  /** 0 to 100: how much the depth map is used as a shape in space */
+  relief: number
+  lights: RelightLight[]
 }
 
 /** The lens profile numbers for one photo (see lenscorr.rs and geometry.rs). */
@@ -716,6 +740,8 @@ export interface Recipe {
   redEyes: RedEye[]
   /** Portrait retouching, one entry per face the person marked or the detector found. */
   portraits: Portrait[]
+  /** Virtual lights, applied after the local adjustments. */
+  relight: Relight
   /** Lens corrections and transform, applied before the crop. */
   geometry: {
     /** The numbers for the photo's own lens, from the lens database; null when none is in use. */
@@ -768,6 +794,7 @@ export const DEFAULT_RECIPE: Recipe = {
   spots: [],
   redEyes: [],
   portraits: [],
+  relight: { depth: '', relief: 50, lights: [] },
   geometry: { profile: null, distortion: 0, caRed: 0, caBlue: 0, vertical: 0, horizontal: 0, rotate: 0, aspect: 0, scale: 100, xOffset: 0, yOffset: 0, constrain: true, quarterTurns: 0, mirror: false },
   crop: { aspect: 'original', angle: 0, rect: null },
 }
@@ -784,6 +811,10 @@ export interface LocalAdjust {
   noise: number
   /** 0 to 100: how much of the part under the mask is blurred (a lens blur) */
   blur: number
+  /** The look of the blur: 0 is the plain soft blur, then the shapes in BLUR_SHAPES */
+  blurShape: number
+  /** 0 to 100: how much bright points stay bright shapes in the blur */
+  blurGlow: number
 }
 
 export interface Stroke {
@@ -1094,6 +1125,8 @@ export interface Api {
   maskPerson(id: number, recipe: Recipe, part: string): Promise<{ map: string }>
   /** How near each part of the photo is (as the recipe crops it), as a small grey picture kept as text: white near, black far. */
   maskDepth(id: number, recipe: Recipe): Promise<{ map: string }>
+  /** load the depth and/or subject models in the background, so their first use does not wait */
+  warmModels(depth: boolean, subject: boolean): Promise<void>
   /** The object under the point (x, y) (fractions of the photo as the recipe crops it), found by the object model: a small grey picture kept as text. The first point on a photo takes several seconds. */
   maskObject(id: number, recipe: Recipe, x: number, y: number): Promise<{ map: string; confidence: number }>
   /** B BOT: looks at the photo as the recipe draws it and suggests changes (skin tone, light, colour). */

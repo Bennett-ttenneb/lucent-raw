@@ -50,6 +50,7 @@ const MODULES: { id: ModuleId; name: string }[] = [
   { id: 'library', name: 'Library' },
   { id: 'develop', name: 'Develop' },
   { id: 'retouch', name: 'Retouch' },
+  { id: 'relight', name: 'Relight' },
   { id: 'book', name: 'Book' },
   { id: 'print', name: 'Print' },
 ]

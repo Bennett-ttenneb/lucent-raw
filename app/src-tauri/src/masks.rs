@@ -37,6 +37,10 @@ pub struct LocalAdjust {
     pub noise: f32,     // 0..100, luminance noise reduction
     /// 0..100: how much the part under the mask is blurred (up to a blur about 1% of the picture's long edge across), for a lens blur
     pub blur: f32,
+    /// The look of the blur: 0 is the plain soft blur, 1 to 8 the shapes in `bokeh::SHAPES`
+    pub blur_shape: f32,
+    /// 0..100: how much bright points stay bright shapes in the blur
+    pub blur_glow: f32,
 }
 
 impl LocalAdjust {
@@ -61,6 +65,8 @@ impl LocalAdjust {
             sharpness: c(self.sharpness, 0.0, 100.0),
             noise: c(self.noise, 0.0, 100.0),
             blur: c(self.blur, 0.0, 100.0),
+            blur_shape: c(self.blur_shape, 0.0, 8.0).round(),
+            blur_glow: c(self.blur_glow, 0.0, 100.0),
         }
     }
 
@@ -556,7 +562,8 @@ pub fn apply_masks(img: &RgbImage, masks: &[Mask], ox: u32, oy: u32, fw: u32, fh
             adjusted = apply_detail_scaled(&adjusted, &detail, scale);
         }
         if mask.adjust.blur >= 0.5 {
-            adjusted = lens_blur(&adjusted, mask.adjust.blur / 100.0 * 0.01 * fw.max(fh) as f32 * (img.width().max(img.height()) as f32 / fw.max(fh) as f32));
+            let sigma = mask.adjust.blur / 100.0 * 0.01 * fw.max(fh) as f32 * (img.width().max(img.height()) as f32 / fw.max(fh) as f32);
+            adjusted = if mask.adjust.blur_shape >= 1.0 { crate::bokeh::blur(&adjusted, sigma * 2.2, mask.adjust.blur_shape as u8, mask.adjust.blur_glow / 100.0, Some(&weights)) } else { lens_blur(&adjusted, sigma, Some(&weights)) };
         }
         cur = Some(blend(base, &adjusted, &weights));
     }
@@ -564,9 +571,29 @@ pub fn apply_masks(img: &RgbImage, masks: &[Mask], ox: u32, oy: u32, fw: u32, fh
 }
 
 /// The picture blurred by a gaussian of this many pixels (sigma). A wide blur is done on a smaller copy, which looks the same and is much faster.
-fn lens_blur(img: &RgbImage, sigma: f32) -> RgbImage {
+fn lens_blur(img: &RgbImage, sigma: f32, source: Option<&[f32]>) -> RgbImage {
     if sigma < 0.3 {
         return img.clone();
+    }
+    let (w0, h0) = (img.width(), img.height());
+    let k = if sigma <= 6.0 { 1.0 } else { (sigma / 4.0).ceil().max(2.0) };
+    let (w, h) = (((w0 as f32 / k) as u32).max(1), ((h0 as f32 / k) as u32).max(1));
+    if let Some((small, feed)) = source.and_then(|s| crate::bokeh::shrink_with_feed(img, s, w, h)) {
+        // only the pixels the mask covers feed the blur, so a bright subject leaves no halo in the background
+        let (wu, hu) = (w as usize, h as usize);
+        let sg = sigma / k;
+        let mut planes: Vec<Vec<f32>> = (0..3).map(|c| small.pixels().zip(&feed).map(|(p, &m)| p[c] as f32 * m).collect()).collect();
+        planes.push(feed.clone());
+        let blurred: Vec<Vec<f32>> = planes.iter().map(|p| crate::develop::blur_plane(p, wu, hu, sg)).collect();
+        let mut out = vec![0u8; wu * hu * 3];
+        for i in 0..wu * hu {
+            let m = blurred[3][i];
+            for c in 0..3 {
+                out[i * 3 + c] = if m < 1e-3 { small.as_raw()[i * 3 + c] } else { (blurred[c][i] / m + 0.5).clamp(0.0, 255.0) as u8 };
+            }
+        }
+        let blurred = RgbImage::from_raw(w, h, out).expect("the size of the planes");
+        return if k > 1.0 { image::imageops::resize(&blurred, w0, h0, image::imageops::FilterType::CatmullRom) } else { blurred };
     }
     if sigma <= 6.0 {
         return image::imageops::blur(img, sigma);
@@ -622,7 +649,7 @@ mod tests {
     fn at(weights: &[f32], w: u32, x: u32, y: u32) -> f32 {
         weights[(y * w + x) as usize]
     }
-    const BRIGHTER: LocalAdjust = LocalAdjust { exposure: 1.0, contrast: 0.0, highlights: 0.0, shadows: 0.0, saturation: 0.0, temperature: 0.0, sharpness: 0.0, noise: 0.0, blur: 0.0 };
+    const BRIGHTER: LocalAdjust = LocalAdjust { exposure: 1.0, contrast: 0.0, highlights: 0.0, shadows: 0.0, saturation: 0.0, temperature: 0.0, sharpness: 0.0, noise: 0.0, blur: 0.0, blur_shape: 0.0, blur_glow: 0.0 };
 
     #[test]
     fn a_linear_gradient_is_full_at_the_start_and_gone_at_the_end() {
@@ -1172,5 +1199,18 @@ mod tests {
         assert_eq!(back, mask(linear(0.1, 0.2, 0.3, 0.4, 0.5), BRIGHTER));
         let minimal: Mask = serde_json::from_str(r#"{"id":"a","shape":{"type":"brush","strokes":[]}}"#).unwrap();
         assert!(minimal.visible && !minimal.invert && minimal.adjust.is_zero());
+    }
+
+    #[test]
+    fn a_plain_blur_of_a_background_takes_nothing_from_the_subject() {
+        let img = RgbImage::from_fn(120, 60, |x, _| if x < 60 { image::Rgb([250, 250, 250]) } else { image::Rgb([20, 20, 20]) });
+        let feed: Vec<f32> = (0..120 * 60).map(|i| if i % 120 < 60 { 0.0 } else { 1.0 }).collect();
+        assert!(lens_blur(&img, 10.0, None).get_pixel(66, 30)[0] > 50);
+        for sigma in [10.0, 3.0] {
+            for x in [62u32, 66, 100] {
+                let v = lens_blur(&img, sigma, Some(&feed)).get_pixel(x, 30)[0];
+                assert!((14..=26).contains(&v), "sigma {sigma}, x {x}: the background keeps its own colour (20): {v}");
+            }
+        }
     }
 }

@@ -10,7 +10,44 @@ Thank you for trying Lucent Raw. This is an early version (0.1). It is a RAW pho
 - **It is free.** There is no trial and no licence key.
 - **Back up the catalog before updating**: Catalogs window > Automatic backups. The program does this by itself once a day and before any catalog upgrade.
 
-## New in this build (Beta 6)
+## What computer you need
+
+| | Minimum (an estimate; not tried) | Recommended | Comfortable for big files (45 MP and up, 16-bit, AI tools) |
+| --- | --- | --- | --- |
+| Processor | 4 cores, from about 2015 | 6 cores, from about 2019 | 8 or more cores |
+| Memory | 8 GB | 16 GB | 32 GB |
+| Disk | An SSD with a few GB free | An SSD | A fast SSD (NVMe) for the catalog and previews |
+| Screen | 1920 x 1080 is comfortable; smaller screens have not been checked | 1920 x 1080 | 2560 x 1440 or bigger |
+| Graphics card | Not used | Not used | Not used |
+
+**What was measured.** Everything below was measured on one old laptop: an Intel Core i7-6700HQ (2015, 4 cores, 8 threads, 2.6 GHz), 32 GB of memory, an SSD and Windows 11. Nothing weaker has been tried, so the "minimum" column is an estimate from these numbers, not a promise.
+
+| On that laptop, with an 18 megapixel Canon RAW (5184 x 3456) | Time |
+| --- | --- |
+| Open a RAW at full size | 2.3 s |
+| Export at full size with a simple edit, 8-bit TIFF / 16-bit TIFF | about 2.5 s / 3.3 s |
+| Export with Relight and Lens blur as well, 8-bit / 16-bit | 5.1 s / 5.6 s |
+| Relight (two lights, with depth), at full size | 1.4 s |
+| Lens blur on the whole picture, at full size | 1.8 s |
+| The depth model, the first time after the program starts | about 8 s (it now loads in the background when you open the Relight tab or Masks) |
+| The subject model, the first time after the program starts | a few seconds |
+
+- **Memory.** The program on its own, with an empty catalog, uses about 450 MB. Exporting the 18 megapixel photo above took about 0.9 GB more for the picture work. Bigger photos need roughly in proportion: about 2.2 GB for 45 megapixels and 3 GB for 61 megapixels (an estimate, not measured). AI Denoise and AI enlarging need more; I have not measured them.
+- **The processor does the work.** The AI tools (subject, sky, depth, denoise, enlarge) run on the processor, so more cores help and a graphics card does not. The graphics card only draws the window.
+- **Disk.** The program takes about 0.4 GB once installed. Previews and smart previews are added as you import, so they grow with your library; keep the catalog on an SSD. A 16-bit TIFF is about twice the size of the 8-bit one (107 MB against 53 MB for the photo above).
+- **Windows.** Windows 10 or 11, 64-bit, with Microsoft's WebView2 (already on Windows 11 and on up-to-date Windows 10).
+- **Linux.** 64-bit, with WebKitGTK 4.1 (the builds are made on Ubuntu 22.04, so use that or newer). Print and display profiles do not work on Linux.
+
+## New in this build (Beta 7)
+
+- **Relight.** A new **Relight** tab adds up to four virtual lights after the photo was taken. Each has brightness (a negative one darkens), position, height, reach and colour. **Drag a light on the photo** to place it (or use the arrow keys when it is selected); the ring shows how far it reaches. **Measure depth** lets the light follow the shapes in the photo, with a **3D shape** slider. It shades the picture: it cannot make an object cast a shadow. It goes into exports.
+- **Lens blur (fake bokeh).** In Develop > Masks, **Blur the background** finds the subject and blurs everything else. The blur can be a plain blur or the shape of a lens opening: round disc, soap bubble, ring, pentagon, hexagon, octagon, star or heart, with a **Highlight glow** slider that keeps bright points bright. The subject no longer leaves a pale halo in the blurred background. If the subject finder takes in something in the background (a big logo, say), that stays sharp; edit the mask to fix it.
+- **16-bit export.** In Export, with the format set to PNG or TIFF, **Bits per colour** can be 16 bit. RAW photos are developed at full 16-bit depth. Turning, lens fixes, crop, size, colour and tone are made in 16 bits. Masks, Relight, detail, effects, sharpening, the watermark, AI Denoise and AI enlarging are made in 8 bits and only their change is added, so they can still show faint steps where they work. Files are twice the size.
+- **Faster first use of the AI tools.** The depth and subject models start loading when you open the Relight tab or move to the Masks buttons, so the first press does not wait several seconds.
+- **A "what computer you need" section** (above) with times measured on an old laptop.
+- Not in this build: dragging a light is on the picture only at the fitted size (not at 100%), cat's-eye and swirly bokeh shapes, a 16-bit picture on screen.
+
+## Before that (Beta 6)
 
 - **Update box.** When a newer version is out, a box in the middle of the window offers **Update now** (downloads the installer, checks it, and starts it) or **Skip this update**. One-click update works on Windows; on Linux the box links to the download.
 - **Smoother panning at 100%.** Dragging a photo zoomed to 1:1 was slow after edits; it now renders a larger area at once and moves freely.
@@ -149,10 +186,10 @@ Since test 3 (see the user guide, chapter 16 and 16b). Almost all of it is new a
 
 - No Map, Slideshow or Web modules.
 - No shutter control for tethering (only the watched folder), no cloud or mobile sync.
-- No camera profiles or lens-correction database; Adobe presets and profiles are not read.
+- Camera profiles are read from DCP files you already have (none come with the program), and Adobe presets are not read. Lens profiles come from the Lensfun database.
 - "Enlarge" has a smooth and an AI method; AI Denoise works on the 8-bit picture, not the RAW data.
 - Only the single-letter keyboard shortcuts can be changed (Preferences > Keyboard shortcuts).
-- Not built: camera colour profiles, 16-bit export, a working colour space wider than sRGB.
+- Not built: a working colour space wider than sRGB (files can be tagged with a wider space, but edits are made in sRGB), 16-bit in the on-screen picture.
 - Photos from a few cameras cannot be read (the program says so instead of guessing).
 
 ## When something goes wrong

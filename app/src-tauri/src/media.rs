@@ -427,6 +427,7 @@ pub fn edited_picture_with(src: &Path, size: &dyn Fn(u32, u32) -> u32, recipe: O
         img = if long_edge > 0 { fit(&img, long_edge, FilterType::CatmullRom) } else { img };
         let toned = develop::apply_tone(&img.to_rgb8(), &r);
         let masked = crate::masks::apply_masks(&toned, &r.masks, 0, 0, toned.width(), toned.height());
+        let masked = if crate::relight::any(&r.relight) { crate::relight::apply(&masked, &r.relight, 0, 0, masked.width(), masked.height()) } else { masked };
         let detailed = develop::apply_detail(&masked, &r.detail);
         img = DynamicImage::ImageRgb8(develop::apply_effects(&detailed, &r.effects, 0, 0, detailed.width(), detailed.height()));
     }
@@ -434,6 +435,54 @@ pub fn edited_picture_with(src: &Path, size: &dyn Fn(u32, u32) -> u32, recipe: O
         long_edge = size(img.width(), img.height());
     }
     Ok((if long_edge > 0 { fit(&img, long_edge, FilterType::CatmullRom) } else { img }, long_edge))
+}
+
+/// The same as `edited_picture_with` on 16-bit samples, for 16-bit exports. Turn, lens, crop, resize and the tone stage run in 16 bits;
+/// the other stages run on an 8-bit copy and only what they change is added back (see `deep::lift`).
+pub fn edited_picture16_with(src: &Path, size: &dyn Fn(u32, u32) -> u32, recipe: Option<&Recipe>) -> Result<(crate::deep::Img16, u32), String> {
+    use crate::deep::{lift, lift_try, Img16};
+    let fit16 = |img: Img16, edge: u32| -> Img16 {
+        if edge == 0 || img.width().max(img.height()) <= edge {
+            img
+        } else {
+            DynamicImage::ImageRgb16(img).resize(edge, edge, FilterType::CatmullRom).to_rgb16()
+        }
+    };
+    let mut img = decode_any(src, false)?.to_rgb16();
+    let Some(r) = recipe else {
+        let edge = size(img.width(), img.height());
+        return Ok((fit16(img, edge), edge));
+    };
+    let r = r.sanitized();
+    if r.detail.ai_denoise > 0.0 {
+        let iso = read_meta(src).iso.map(|i| i as f32).unwrap_or(800.0);
+        img = lift_try(&img, |p| crate::denoise::applied(&src.to_string_lossy(), p, iso, r.detail.ai_denoise / 100.0))?;
+    }
+    let bent = if r.geometry.is_identity() { img } else { crate::geometry::apply_geometry(&img, &r.geometry) };
+    let mut img = develop::apply_crop(&bent, &r.crop);
+    if crate::spots::any_visible(&r.spots) {
+        img = lift(&img, |p| crate::spots::apply_spots(p, &r.spots));
+    }
+    if crate::redeye::any(&r.red_eyes) {
+        img = lift(&img, |p| crate::redeye::apply_red_eyes(p, &r.red_eyes));
+    }
+    if crate::portrait::any(&r.portraits) {
+        img = lift(&img, |p| crate::portrait::apply_portraits(p, &r.portraits));
+    }
+    let long_edge = size(img.width(), img.height());
+    let img = fit16(img, long_edge);
+    let mut img = develop::apply_tone_t(&img, &r);
+    let (w, h) = img.dimensions();
+    if !r.masks.is_empty() {
+        img = lift(&img, |p| crate::masks::apply_masks(p, &r.masks, 0, 0, w, h));
+    }
+    if crate::relight::any(&r.relight) {
+        img = lift(&img, |p| crate::relight::apply(p, &r.relight, 0, 0, w, h));
+    }
+    // a stage that is switched off is not run (each one costs a pass over the whole picture)
+    let img = if r.detail != develop::Detail::default() { lift(&img, |p| develop::apply_detail(p, &r.detail)) } else { img };
+    let img = if r.effects != develop::Effects::default() { lift(&img, |p| develop::apply_effects(p, &r.effects, 0, 0, w, h)) } else { img };
+    Ok((img, long_edge))
 }
 
 #[cfg(test)]
