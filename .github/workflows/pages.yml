@@ -2,7 +2,7 @@ name: Landing page
 on:
   push:
     branches: [main]
-    paths: ['launch/site/**', '.github/workflows/pages.yml']
+    paths: ['site/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,6 +21,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: launch/site
+          path: site
       - id: deployment
         uses: actions/deploy-pages@v4

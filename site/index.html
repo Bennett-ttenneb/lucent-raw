@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lucent Raw: free RAW photo editor for Windows and Linux</title>
+<meta name="description" content="Lucent Raw is a free RAW photo organiser and editor for Windows and Linux. Your photos and catalog stay on your own computer. No subscription, no account, nothing uploaded.">
+<link rel="icon" href="img/icon.png" type="image/png">
+<style>
+  :root {
+    --bg: #080d12; --surface: #131b26; --raised: #1b2635; --border: #1d2938;
+    --text: #f5f6fc; --muted: #aeb8ce; --accent: #8496ff; --on-accent: #080d12; --link: #a9b6ff;
+  }
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]) {
+      --bg: #eef0f8; --surface: #ffffff; --raised: #e7eaf5; --border: #d2d7e7;
+      --text: #10151c; --muted: #444e61; --accent: #4256e8; --on-accent: #ffffff; --link: #2f3fc4;
+    }
+  }
+  :root[data-theme="light"] {
+    --bg: #eef0f8; --surface: #ffffff; --raised: #e7eaf5; --border: #d2d7e7;
+    --text: #10151c; --muted: #444e61; --accent: #4256e8; --on-accent: #ffffff; --link: #2f3fc4;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 16px; }
+  header { padding: 20px 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .brand { display: flex; align-items: center; gap: 12px; color: var(--text); text-decoration: none; font-weight: 500; letter-spacing: .32em; font-size: 15px; }
+  .brand img { display: block; border-radius: 10px; }
+  .brand img.name { border-radius: 0; height: 16px; width: auto; }
+  @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .brand img.name { filter: brightness(0); } }
+  :root[data-theme="light"] .brand img.name { filter: brightness(0); }
+  .banner-light { display: none; }
+  @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) .banner-dark { display: none; } :root:not([data-theme="dark"]) .banner-light { display: block; } }
+  nav a { color: var(--muted); text-decoration: none; margin-left: 20px; font-size: 15px; }
+  nav a:hover, nav a:focus-visible { color: var(--text); text-decoration: underline; }
+  h1 { font-size: clamp(2rem, 6vw, 3.6rem); line-height: 1.1; margin: 48px 0 16px; letter-spacing: -0.02em; }
+  h2 { font-size: clamp(1.5rem, 4vw, 2.1rem); line-height: 1.2; margin: 0 0 20px; }
+  h3 { font-size: 1.1rem; margin: 0 0 6px; }
+  p { margin: 0 0 14px; }
+  .lead { font-size: 1.2rem; color: var(--muted); max-width: 40em; }
+  .btn { display: inline-block; background: var(--accent); color: var(--on-accent); font-weight: 700; padding: 14px 24px; border-radius: 10px; text-decoration: none; margin: 8px 0 4px; }
+  .btn:focus-visible, a:focus-visible { outline: 3px solid var(--link); outline-offset: 3px; }
+  .small { font-size: 14px; color: var(--muted); }
+  section { padding: 56px 0; border-top: 1px solid var(--border); }
+  .shot { display: block; width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--border); margin-top: 32px; }
+  .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+  .steps { counter-reset: s; list-style: none; padding: 0; display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+  .steps li { counter-increment: s; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+  .steps li::before { content: counter(s); display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-weight: 700; margin-bottom: 10px; }
+  table { border-collapse: collapse; width: 100%; background: var(--surface); border-radius: 12px; overflow: hidden; }
+  th, td { text-align: left; padding: 14px 16px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { background: var(--raised); }
+  .price { font-size: 2rem; font-weight: 700; }
+  details { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px 18px; margin-bottom: 10px; }
+  summary { cursor: pointer; font-weight: 600; }
+  details p { margin: 10px 0 0; color: var(--muted); }
+  footer { padding: 32px 0 48px; border-top: 1px solid var(--border); color: var(--muted); font-size: 14px; }
+  a { color: var(--link); }
+  @media (max-width: 560px) { nav { display: none; } th, td { padding: 10px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <a class="brand" href="#top" aria-label="Lucent Raw home"><img src="img/icon.png" width="40" height="40" alt=""><img class="name" src="img/name.png" height="16" alt="Lucent Raw"></a>
+    <nav aria-label="Sections"><a href="#download">Download</a><a href="#features">What you get</a><a href="#computer">Your computer</a><a href="#faq">Questions</a></nav>
+  </header>
+
+  <main id="top">
+    <div>
+      <h1>Edit your photos.<br>Own your software.</h1>
+      <p class="lead">Lucent Raw is a free RAW photo organiser and editor for Windows and Linux. Your photos and your catalog stay on your own computer. No subscription, no account, nothing uploaded.</p>
+      <a class="btn" href="https://github.com/Bennett-ttenneb/lucent-raw/releases/download/v0.1.0-beta8/Lucent.Raw_0.1.0-beta8_x64-setup.exe">Download for Windows (beta 8)</a>
+      <p class="small">About 327 MB. Linux (.AppImage and .deb) is on the <a href="https://github.com/Bennett-ttenneb/lucent-raw/releases/tag/v0.1.0-beta8">release page</a>. <a href="#download">Read this before you install.</a></p>
+      <img class="shot" src="img/develop.png" width="1440" height="900" alt="The Lucent Raw Develop screen: presets on the left, the picture in the middle, histogram, masks and basic sliders on the right, and a strip of photos along the bottom.">
+      <p class="small">The Develop screen, shown with sample images.</p>
+    </div>
+
+    <section id="download" aria-labelledby="dl-h">
+      <h2 id="dl-h">Download and install</h2>
+      <p>This is a <strong>beta</strong>: it is made to be tried and it still has rough edges. Your original photos are never changed, but keep a backup of anything you cannot replace.</p>
+      <ol class="steps">
+        <li><h3>Windows</h3><p>Download the installer above and run it. It installs for your user only and needs no administrator password. The installer is <strong>not code-signed yet</strong>, so Windows SmartScreen may say it does not know the publisher: choose <em>More info</em>, then <em>Run anyway</em>.</p></li>
+        <li><h3>Linux</h3><p>On the <a href="https://github.com/Bennett-ttenneb/lucent-raw/releases/tag/v0.1.0-beta8">release page</a> pick the <code>.AppImage</code> (make it executable and run it) or the <code>.deb</code> (for Debian and Ubuntu). The Linux builds have been tested far less than the Windows one.</p></li>
+        <li><h3>Tell us what you find</h3><p>Open an issue on the project page at <a href="https://github.com/Bennett-ttenneb/lucent-raw/issues">GitHub</a>. A note on how it ran on your computer is as useful as a bug.</p></li>
+      </ol>
+    </section>
+
+    <section id="features" aria-labelledby="feat-h">
+      <h2 id="feat-h">What you get</h2>
+      <div class="grid">
+        <div class="card"><h3>Free, and yours</h3><p>No subscription, no account, no trial clock. It works with no internet.</p></div>
+        <div class="card"><h3>Everything on your computer</h3><p>The catalog, the previews and the editing models all run on your machine. Nothing is uploaded.</p></div>
+        <div class="card"><h3>The develop tools you expect</h3><p>Tone, colour, crop, masks, retouch, presets, sharpening and noise reduction, with 16-bit export to PNG and TIFF.</p></div>
+        <div class="card"><h3>My style</h3><p>After you have edited 15 photos, one press chooses the sliders the way you usually would. It learns on your computer from your own edits.</p></div>
+        <div class="card"><h3>Remove things by painting</h3><p>Drag over a distraction and it is filled in with what belongs there, one step in History to undo.</p></div>
+        <div class="card"><h3>Relight and lens blur</h3><p>Add virtual lights after the shot, and blur a background in the shape of a real lens opening.</p></div>
+        <div class="card"><h3>Your looks and presets</h3><p>Add <code>.cube</code> colour looks, and bring in presets from Lightroom (<code>.xmp</code> and <code>.lrtemplate</code>).</p></div>
+        <div class="card"><h3>No lock-in</h3><p>Ratings, labels and keywords go in standard sidecar files, and one click exports a plain CSV list of your whole catalog.</p></div>
+        <div class="card"><h3>Work while it works</h3><p>Exports, merges (HDR, panorama, focus stack) and AI Denoise run in a background tray while you keep editing.</p></div>
+        <div class="card"><h3>Cull faster</h3><p>Find blurry shots and bursts of near-identical ones, and a second scan of the same shoot is quick because the first is remembered.</p></div>
+        <div class="card"><h3>A catalog you can back up and check</h3><p>Back up in one step, check for problems in plain words, and find and relink photos that moved.</p></div>
+        <div class="card"><h3>A photo book module</h3><p>Page layouts you can fill from your photos, saved as a PDF you can print.</p></div>
+      </div>
+    </section>
+
+    <section id="computer" aria-labelledby="pc-h">
+      <h2 id="pc-h">What computer you need</h2>
+      <p>A 2015 laptop (4 cores, 32 GB of memory) runs it well, and that is the only machine it has been timed on. As a guide: at least 4 cores and 8 GB of memory (an estimate, not yet tried), and 16 GB or more with 8 cores for large RAW files and the AI tools. The first use of an AI tool takes a few seconds while its model loads.</p>
+    </section>
+
+    <section id="faq" aria-labelledby="faq-h">
+      <h2 id="faq-h">Questions</h2>
+      <details><summary>Does it need an account or the internet?</summary><p>No. There is no cloud service. A check for a newer version is the only thing that goes online, and you can read about it in the guide.</p></details>
+      <details><summary>Does it upload my photos?</summary><p>No. The AI tools are small models that run on your computer.</p></details>
+      <details><summary>Can I bring my edits from Lightroom?</summary><p>Presets, yes (tone, presence, colour mixer and tone curve; the rest is left out). Edits already made to your photos in other programs, no: they use different settings. Ratings, labels, titles and keywords come across through standard sidecar files.</p></details>
+      <details><summary>Is it as complete as the big professional programs?</summary><p>No. It does not do tethered shooting (a watched folder covers what a camera maker's own program saves), has no cloud or mobile sync, and some cameras are not supported yet; the app says so rather than guessing.</p></details>
+      <details><summary>Which cameras?</summary><p>Many, tried on real files from Canon, Nikon, Hasselblad, Leica and DNG. If a camera is not supported, the app tells you.</p></details>
+      <details><summary>What about Mac?</summary><p>No Mac build has been made or tested.</p></details>
+    </section>
+
+    <section aria-labelledby="final-h">
+      <h2 id="final-h">Try it, and tell us what you think</h2>
+      <a class="btn" href="https://github.com/Bennett-ttenneb/lucent-raw/releases/download/v0.1.0-beta8/Lucent.Raw_0.1.0-beta8_x64-setup.exe">Download for Windows (beta 8)</a>
+      <p class="small"><a href="https://github.com/Bennett-ttenneb/lucent-raw/releases/tag/v0.1.0-beta8">All downloads and the notes for testers</a></p>
+    </section>
+  </main>
+
+  <footer>
+    <picture><img class="banner-dark" src="img/banner-dark.png" alt="Lucent Raw. Shape light. Define vision." width="1000" style="width:100%;max-width:520px;height:auto;border-radius:12px;margin-bottom:16px"><img class="banner-light" src="img/banner-light.png" alt="" aria-hidden="true" width="1000" style="width:100%;max-width:520px;height:auto;border-radius:12px;margin-bottom:16px"></picture>
+    <p>Lucent Raw. Your photos stay on your computer.</p>
+    <p><a href="https://github.com/Bennett-ttenneb/lucent-raw/blob/main/docs/privacy-policy.md">Privacy policy</a> · <a href="https://github.com/Bennett-ttenneb/lucent-raw/blob/main/docs/terms-and-conditions.md">Terms</a> · <a href="https://github.com/Bennett-ttenneb/lucent-raw">Source and issues</a></p>
+  </footer>
+</div>
+</body>
+</html>
