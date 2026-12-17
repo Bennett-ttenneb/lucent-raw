@@ -38,7 +38,11 @@ Thank you for trying Lucent Raw. This is an early version (0.1). It is a RAW pho
 - **Windows.** Windows 10 or 11, 64-bit, with Microsoft's WebView2 (already on Windows 11 and on up-to-date Windows 10).
 - **Linux.** 64-bit, with WebKitGTK 4.1 (the builds are made on Ubuntu 22.04, so use that or newer). Print and display profiles do not work on Linux.
 
-## New in this build (Beta 8)
+## New in this build (Beta 9, a fix for Beta 8)
+
+- **Fixed: 100% zoom showed a black picture on a screen set to 125% or 150% scaling.** The window asked for was not a whole number of pixels, and the renderer read it as zero. Nothing else changed.
+
+## Before that (Beta 8)
 
 - **My style.** Press **My style** in Develop's Basic panel (or in Quick Develop for many photos) and the program chooses the sliders the way you usually would, learned from the photos you have already edited (it needs 15). It runs on your computer. It is a starting point, not a finished edit, and it only learns from the main sliders (tone, presence, colour), not crops, masks or spots. **Please tell us whether it feels like you.**
 - **Paint over it to remove it.** In Retouch, with the Spot tool on Fill, drag across what you want gone and Fill circles are laid along the stroke (one step in History).

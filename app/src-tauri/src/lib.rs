@@ -3318,7 +3318,7 @@ fn serve_render(state: &AppState, id: i64, query: Option<&str>) -> tauri::http::
     let edge: u32 = param("edge=").and_then(|e| e.parse().ok()).unwrap_or(0).min(4096);
     if param("zoom=").is_some() {
         // 1:1: a window of the full-size picture, x y w h in its pixels
-        let num = |k: &str| param(k).and_then(|v| v.parse::<u32>().ok()).unwrap_or(0);
+        let num = |k: &str| param(k).and_then(|v| v.parse::<f64>().ok()).map_or(0, |v| v.max(0.0).round() as u32);
         let cropped = match state.full.lock() {
             Ok(g) => match g.as_ref() {
                 Some(c) if c.id == id && c.crop_key == crop_key(&recipe.sanitized()) => c.cropped.clone(),

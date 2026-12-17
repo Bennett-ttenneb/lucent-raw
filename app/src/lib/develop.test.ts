@@ -207,6 +207,9 @@ describe('1:1 window maths', () => {
   it('centres the window on the point and keeps it inside the picture', () => {
     expect(windowFor(2000, 1500, 4000, 3000, 800, 600)).toEqual({ x: 1600, y: 1200, w: 800, h: 600 })
     expect(windowFor(0, 0, 4000, 3000, 800, 600)).toEqual({ x: 0, y: 0, w: 800, h: 600 })
+    // a screen scaled to 125% gives a fractional viewport: the window is still whole pixels
+    const f = zoomWindow(null, 2000, 1500, 4000, 3000, 1518 * 1.25, 884 * 1.25)
+    for (const v of [f.x, f.y, f.w, f.h]) expect(Number.isInteger(v)).toBe(true)
     expect(windowFor(4000, 3000, 4000, 3000, 800, 600)).toEqual({ x: 3200, y: 2400, w: 800, h: 600 })
   })
   it('a picture smaller than the viewport gives a window of the whole picture', () => {

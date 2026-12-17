@@ -255,8 +255,9 @@ export const cropKey = (c: Recipe['crop'], g: Recipe['geometry'] = DEFAULT_RECIP
 
 /** The window of the full-size picture (W by H) that fills a viewport (vw by vh) centred as near (cx, cy) as the edges allow. */
 export function windowFor(cx: number, cy: number, W: number, H: number, vw: number, vh: number) {
-  const w = Math.max(1, Math.min(vw, W))
-  const h = Math.max(1, Math.min(vh, H))
+  // whole pixels: a screen scaled to 125% or 150% gives a fractional viewport, and the renderer reads whole numbers only
+  const w = Math.max(1, Math.min(Math.round(vw), W))
+  const h = Math.max(1, Math.min(Math.round(vh), H))
   return {
     x: Math.round(Math.min(W - w, Math.max(0, cx - w / 2))),
     y: Math.round(Math.min(H - h, Math.max(0, cy - h / 2))),
