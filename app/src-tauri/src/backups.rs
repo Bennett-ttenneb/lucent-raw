@@ -86,6 +86,7 @@ pub fn set_settings(root: &Path, s: &Settings) -> Result<Settings, String> {
 /// Ask a backup file whether it is sound. Returns how many photos it holds.
 pub fn check_file(file: &Path) -> Result<i64, String> {
     let conn = Connection::open_with_flags(file, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(|e| format!("That file is not a catalog: {e}"))?;
+    let _ = conn.pragma_update(None, "trusted_schema", "OFF");
     let verdict: String = conn.query_row("pragma integrity_check", [], |r| r.get(0)).map_err(|e| format!("That file is not a catalog: {e}"))?;
     if verdict != "ok" {
         return Err(format!("That backup is damaged ({verdict})."));

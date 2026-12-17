@@ -191,6 +191,29 @@ fn copy_previews(from_dir: &Path, to_dir: &Path, added: &[(i64, i64)]) -> usize 
     n
 }
 
+/// The ids among `ids` of `other.photo` whose base name, extension, folder and root are what a real catalog holds.
+fn clean_ids(conn: &Connection, ids: &[i64]) -> Result<Vec<i64>, String> {
+    let mut st = conn
+        .prepare("select p.id, p.base_name, p.ext, f.rel_path, r.absolute_path from other.photo p join other.folder f on f.id = p.folder_id join other.root_folder r on r.id = f.root_folder_id")
+        .map_err(|e| e.to_string())?;
+    let ok: std::collections::HashSet<i64> = st
+        .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?, r.get::<_, String>(4)?)))
+        .map_err(|e| e.to_string())?
+        .filter_map(Result::ok)
+        .filter(|(_, base, ext, rel, root)| {
+            crate::pathsafe::is_plain_name(base)
+                && crate::pathsafe::is_plain_name(ext)
+                && crate::media::kind_of(Path::new(&format!("x.{ext}"))).is_some()
+                && crate::pathsafe::is_inside_relative(rel)
+                // a root from another computer may be a Windows path read on Linux, so only the climbing out is refused
+                && !root.is_empty()
+                && root.split(['/', '\\']).all(|p| p != "..")
+        })
+        .map(|t| t.0)
+        .collect();
+    Ok(ids.iter().copied().filter(|i| ok.contains(i)).collect())
+}
+
 fn attach(conn: &Connection, db: &Path, name: &str) -> Result<(), String> {
     conn.execute(&format!("attach database ?1 as {name}"), [db.to_string_lossy().as_ref()]).map_err(|e| format!("The other catalog could not be opened: {e}"))?;
     Ok(())
@@ -222,13 +245,18 @@ pub fn import(cat: &Catalog, other: &Path, with_previews: bool) -> Result<XferRe
         return Err("That is this catalog.".into());
     }
     attach(&cat.conn, &other.join("catalog.db"), "other")?;
-    let r = (|| {
+    let r: Result<(Vec<(i64, i64)>, usize), String> = (|| {
         let ids: Vec<i64> = {
             let mut st = cat.conn.prepare("select id from other.photo order by id").map_err(|e| format!("That does not look like a Lucent Raw catalog: {e}"))?;
             let v = st.query_map([], |r| r.get::<_, i64>(0)).map_err(|e| e.to_string())?.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())?;
             v
         };
-        copy_photos(&cat.conn, "other", "main", &ids)
+        // a catalog from someone else is not trusted: a photo whose name or folder would lead out of its root, or whose file type is
+        // not a picture, is left out, so nothing in it can point the program at some other file
+        let clean = clean_ids(&cat.conn, &ids)?;
+        let dropped = ids.len() - clean.len();
+        let (added, skipped) = copy_photos(&cat.conn, "other", "main", &clean)?;
+        Ok((added, skipped + dropped))
     })();
     let _ = cat.conn.execute_batch("detach database other");
     let (added, skipped) = r?;

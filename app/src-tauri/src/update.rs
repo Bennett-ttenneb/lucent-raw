@@ -153,11 +153,33 @@ fn trusted_download_host(url: &str) -> bool {
     host == "github.com" || host.ends_with(".githubusercontent.com")
 }
 
+/// Is the file still the one that was published? Checked again just before the installer is started, because the file sat in a
+/// folder other programs can write to while the person read the dialog.
+pub fn file_matches(path: &std::path::Path, inst: &Installer) -> bool {
+    use std::io::Read;
+    let Ok(mut f) = std::fs::File::open(path) else { return false };
+    let (mut hash, mut buf, mut got) = (Sha256::new(), vec![0u8; 256 * 1024], 0u64);
+    loop {
+        match f.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => {
+                hash.update(&buf[..n]);
+                got += n as u64;
+            }
+            Err(_) => return false,
+        }
+    }
+    let sum: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    got == inst.size && sum == inst.sha256
+}
+
 /// Download the installer to a folder of its own in the temporary folder, check its size and its SHA-256 against what GitHub
 /// published, and return where it is. A file that does not match is deleted and never started.
 pub fn download_installer(current: &str, inst: &Installer) -> Result<std::path::PathBuf, String> {
     use std::io::{Read, Write};
-    let dir = std::env::temp_dir().join("LucentRaw-update");
+    // a new folder for every download, so nothing put in the temporary folder beforehand can be where the installer is saved
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    let dir = std::env::temp_dir().join(format!("LucentRaw-update-{}-{stamp:x}", std::process::id()));
     std::fs::create_dir_all(&dir).map_err(|e| format!("The download folder could not be made: {e}"))?;
     let path = dir.join(&inst.name);
     let agent = ureq::AgentBuilder::new().timeout_connect(std::time::Duration::from_secs(15)).timeout_read(std::time::Duration::from_secs(30)).redirects(0).build();

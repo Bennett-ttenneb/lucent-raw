@@ -38,7 +38,18 @@ Thank you for trying Lucent Raw. This is an early version (0.1). It is a RAW pho
 - **Windows.** Windows 10 or 11, 64-bit, with Microsoft's WebView2 (already on Windows 11 and on up-to-date Windows 10).
 - **Linux.** 64-bit, with WebKitGTK 4.1 (the builds are made on Ubuntu 22.04, so use that or newer). Print and display profiles do not work on Linux.
 
-## New in this build (Beta 9, a fix for Beta 8)
+## New in this build (Beta 10, safety and polish)
+
+- **Safer imports.** A catalog from someone else can no longer bring in photos whose names point outside their folder, or files that are not pictures. Those are skipped and counted.
+- **Safer updates.** The downloaded installer is checked again just before it runs.
+- **Open in editor** only opens picture files.
+- **Tighter page rules** inside the program, and device names such as CON or NUL are refused in look and profile imports.
+- **The window remembers its size and position.**
+- **The coffee and card buttons use line icons** instead of emoji.
+- **One damaged photo no longer locks the catalog** until you restart.
+- Updated parts with known fixes (serde_json, url, cookie and the web tooling).
+
+## Before that (Beta 9, a fix for Beta 8)
 
 - **Fixed: 100% zoom showed a black picture on a screen set to 125% or 150% scaling.** The window asked for was not a whole number of pixels, and the renderer read it as zero. Nothing else changed.
 

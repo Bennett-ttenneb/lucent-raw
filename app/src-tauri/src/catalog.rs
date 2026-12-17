@@ -505,6 +505,8 @@ impl Catalog {
     pub fn open(root: &Path) -> Result<Catalog, String> {
         fs::create_dir_all(root.join("previews")).map_err(|e| e.to_string())?;
         let conn = Connection::open(root.join("catalog.db")).map_err(|e| e.to_string())?;
+        // a catalog that someone else made can hold views and triggers: with this off they cannot call anything powerful
+        conn.pragma_update(None, "trusted_schema", "OFF").map_err(|e| e.to_string())?;
         conn.pragma_update(None, "foreign_keys", "ON").map_err(|e| e.to_string())?;
         conn.pragma_update(None, "journal_mode", "WAL").map_err(|e| e.to_string())?;
         conn.pragma_update(None, "synchronous", "NORMAL").map_err(|e| e.to_string())?;
@@ -4371,6 +4373,27 @@ mod tests {
         let left = cat.query(&Query::default()).unwrap().rows;
         assert_eq!(left.len(), 1);
         assert_eq!(left[0].stack_id, None, "a stack of one photo ends");
+    }
+
+    #[test]
+    fn importing_a_catalog_leaves_out_photos_whose_names_lead_out_of_their_folder_or_are_not_pictures() {
+        let (_src, _c, cat, rows) = imported();
+        let a = rows.iter().find(|p| p.name.starts_with('a')).unwrap().id;
+        let b = rows.iter().find(|p| p.name.starts_with('b')).unwrap().id;
+        let out = tempfile::tempdir().unwrap();
+        let dest = out.path().join("Sent to me");
+        crate::xfer::export(&cat, &[a, b], &dest, false).unwrap();
+        // someone edits the catalog by hand: one photo becomes a program, the other climbs out of its folder
+        {
+            let other = Catalog::open(&dest).unwrap();
+            let both: Vec<i64> = other.query(&Query::default()).unwrap().rows.iter().map(|p| p.id).collect();
+            other.conn.execute("update photo set ext = 'exe' where id = ?1", [both[0]]).unwrap();
+            other.conn.execute("update photo set base_name = '..\\..\\evil' where id = ?1", [both[1]]).unwrap();
+        }
+        let (_s2, _c2, cat2) = setup();
+        let got = crate::xfer::import(&cat2, &dest, false).unwrap();
+        assert_eq!((got.photos, got.skipped), (0, 2), "both hostile rows are refused");
+        assert_eq!(cat2.query(&Query::default()).unwrap().total, 0);
     }
 
     #[test]

@@ -22,7 +22,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ inputs.run_id }}
+          TAG: ${{ inputs.tag }}
         run: |
-          gh run download "${{ inputs.run_id }}" -n lucent-raw-linux -D out
+          gh run download "$RUN_ID" -n lucent-raw-linux -D out
           find out -type f
-          find out -type f \( -name '*.AppImage' -o -name '*.deb' \) -print0 | xargs -0 gh release upload "${{ inputs.tag }}" --clobber
+          find out -type f \( -name '*.AppImage' -o -name '*.deb' \) -print0 | xargs -0 gh release upload "$TAG" --clobber

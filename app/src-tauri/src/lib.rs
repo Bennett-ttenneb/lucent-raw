@@ -1,4 +1,6 @@
 mod backups;
+mod pathsafe;
+mod winstate;
 mod realcheck;
 mod dngout;
 mod denoise;
@@ -145,7 +147,12 @@ impl AppState {
         AppState { cat: Arc::new(Mutex::new(None)), previews: Arc::new(Mutex::new(PathBuf::new())), proxy: Arc::new(Mutex::new(None)), full: Arc::new(Mutex::new(None)), edit_gen: Arc::new(Mutex::new(std::collections::HashMap::new())), import_root: Arc::new(Mutex::new(None)), registry: Arc::new(Mutex::new(catalogs::Registry::default())), registry_file: Arc::new(Mutex::new(PathBuf::new())), catalogs_home: Arc::new(Mutex::new(PathBuf::new())), mcp: Arc::new(Mutex::new(McpHandle::default())), mcp_file: Arc::new(Mutex::new(PathBuf::new())), xmp_error: Arc::new(Mutex::new(None)), build_lock: Arc::new(Mutex::new(())), watch: Arc::new(Mutex::new(None)), proof: Arc::new(Mutex::new(None)), watch_status: Arc::new(Mutex::new(WatchStatus::default())) }
     }
     fn with<T>(&self, f: impl FnOnce(&mut Catalog) -> Result<T, String>) -> Result<T, String> {
-        let mut g = self.cat.lock().map_err(|_| "The catalog is busy. Try again.".to_string())?;
+        // if another job panicked while it held the catalog (a damaged photo file can do that), carry on: SQLite has already rolled
+        // back what that job had not finished, and refusing every later request would need a restart of the program
+        let mut g = self.cat.lock().unwrap_or_else(|poisoned| {
+            self.cat.clear_poison();
+            poisoned.into_inner()
+        });
         let cat = g.as_mut().ok_or_else(|| "No catalog is open.".to_string())?;
         f(cat)
     }
@@ -563,6 +570,10 @@ fn perf_set(threads: usize) -> PerfState {
 #[tauri::command]
 fn open_in_editor(path: String, editor: Option<String>) -> Result<(), String> {
     let file = Path::new(&path);
+    // only pictures: a program or a script is never started from here, whatever a catalog says the photo's file is
+    if media::kind_of(file).is_none() {
+        return Err("Only a photo can be opened from here.".into());
+    }
     if !file.is_file() {
         return Err(format!("The file is not there: {path}"));
     }
@@ -573,7 +584,10 @@ fn open_in_editor(path: String, editor: Option<String>) -> Result<(), String> {
             }
             std::process::Command::new(e)
         }
+        #[cfg(windows)]
         None => std::process::Command::new("explorer"),
+        #[cfg(not(windows))]
+        None => std::process::Command::new("xdg-open"),
     };
     cmd.arg(file).spawn().map(|_| ()).map_err(|e| format!("The program could not be started: {e}"))
 }
@@ -2413,16 +2427,22 @@ async fn update_install(app: tauri::AppHandle, version: String) -> Result<(), St
     {
         update::release_url(&version).ok_or("That is not a version of Lucent Raw.")?;
         let current = app.package_info().version.to_string();
-        let path = tauri::async_runtime::spawn_blocking(move || -> Result<std::path::PathBuf, String> {
+        let (path, inst) = tauri::async_runtime::spawn_blocking(move || -> Result<(std::path::PathBuf, update::Installer), String> {
             let u = update::check(&current)?;
             if u.latest.as_deref() != Some(version.as_str()) {
                 return Err("That version is no longer the newest one. Check again.".into());
             }
             let inst = u.installer.ok_or("This release has no installer that can be checked, so use the download page.")?;
-            update::download_installer(&current, &inst)
+            let path = update::download_installer(&current, &inst)?;
+            Ok((path, inst))
         })
         .await
         .map_err(|e| e.to_string())??;
+        // looked at again just before it is started: it sat in a folder other programs can write to
+        if !update::file_matches(&path, &inst) {
+            let _ = std::fs::remove_file(&path);
+            return Err("The downloaded file changed before it could be started, so it was deleted. Try again.".into());
+        }
         std::process::Command::new(&path).spawn().map_err(|e| format!("The installer could not be started: {e}"))?;
         let handle = app.clone();
         std::thread::spawn(move || {
@@ -3479,6 +3499,11 @@ pub fn run() {
                 }
             }
             if window.label() == "main" {
+                if let tauri::WindowEvent::CloseRequested { .. } = event {
+                    if let Some(w) = window.app_handle().get_webview_window("main") {
+                        winstate::save(&w);
+                    }
+                }
                 if let tauri::WindowEvent::Destroyed = event {
                     if let Some(w) = window.app_handle().get_webview_window("second") {
                         let _ = w.close();
@@ -3494,6 +3519,9 @@ pub fn run() {
             });
         })
         .setup(|app| {
+            if let Some(w) = app.get_webview_window("main") {
+                winstate::restore(&w);
+            }
             // the first catalog, the list of catalogs and where new ones go (PENUMBRA_CATALOG points a test run at its own folder)
             let (first, file, home) = match std::env::var("PENUMBRA_CATALOG") {
                 Ok(p) if !p.is_empty() => {

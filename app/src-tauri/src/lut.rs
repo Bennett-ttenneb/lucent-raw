@@ -138,8 +138,8 @@ pub fn import(path: &Path) -> Result<String, String> {
     let stem: String = path.file_stem().and_then(|s| s.to_str()).unwrap_or("look").chars().filter(|c| c.is_alphanumeric() || " -_".contains(*c)).take(80).collect();
     let stem = stem.trim().to_string();
     let id = format!("{PREFIX}{stem}");
-    if !is_id(&id) {
-        return Err("the file's name has no letters or numbers to name it by".into());
+    if !is_id(&id) || crate::pathsafe::is_reserved_device_name(&stem) {
+        return Err("the file's name has no letters or numbers to name it by, or is a name Windows keeps for itself".into());
     }
     let dir = reg().lock().map_err(|_| "busy".to_string())?.dir.clone().ok_or("no folder for looks")?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;

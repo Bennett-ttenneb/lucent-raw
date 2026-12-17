@@ -302,7 +302,7 @@ impl LumoraTools {
         let mut dest = std::path::PathBuf::from(&destination);
         // a full path on this computer only: a relative path lands wherever the program happens to be running, and a network
         // share would send the pictures (and the Windows sign-in that goes with the request) to another machine
-        let remote = destination.starts_with(r"\\") || destination.starts_with("//");
+        let remote = crate::pathsafe::is_remote(&destination);
         if remote || !dest.is_absolute() {
             return Err(r#""destination" must be the full path of a folder on this computer (for example C:\Users\you\Pictures\out), not a network share or a relative path."#.into());
         }

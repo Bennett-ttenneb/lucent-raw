@@ -75,6 +75,15 @@ export const useUpdate = create<{
 }))
 
 /** The "Buy the developer a coffee" button. It opens the donation page in the web browser, and is not there when there is no page. */
+/** A line icon in the same style as the tabs, instead of an emoji (which looks different on every system). */
+function DonateIcon({ d }: { d: string }) {
+  return (
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={d} />
+    </svg>
+  )
+}
+
 export function DonateButton({ small = false }: { small?: boolean }) {
   const [url, setUrl] = useState<string | null>(null)
   const [card, setCard] = useState<string | null>(null)
@@ -94,12 +103,14 @@ export function DonateButton({ small = false }: { small?: boolean }) {
     <>
       {url && (
         <button type="button" className={cls} onClick={() => void api().donateOpen()} title="Opens the donation page in your web browser. Nothing is sent from the program.">
-          ☕ Buy the developer a coffee
+          <DonateIcon d="M4 9h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V9zM16 10h2a2.5 2.5 0 0 1 0 5h-2M8 3v3M12 3v3" />
+          Buy the developer a coffee
         </button>
       )}
       {card && (
         <button type="button" className={cls} onClick={() => void api().cardOpen()} title="Opens a card payment page in your web browser (no PayPal account needed). Nothing is sent from the program.">
-          💳 Pay by card
+          <DonateIcon d="M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7zM3 10h18M7 15h4" />
+          Pay by card
         </button>
       )}
     </>

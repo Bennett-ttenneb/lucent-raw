@@ -421,7 +421,7 @@ pub fn import(path: &Path) -> Result<String, String> {
     let stem = path.file_stem().and_then(|s| s.to_str()).ok_or("the file has no name")?.to_string();
     Dcp::parse(&bytes, &stem)?;
     let id = format!("{PREFIX}{stem}");
-    if !is_id(&id) {
+    if !is_id(&id) || crate::pathsafe::is_reserved_device_name(&stem) {
         return Err("the file's name has characters that cannot be used".into());
     }
     let dir = reg().lock().map_err(|_| "busy".to_string())?.user_dir.clone().ok_or("no folder for profiles")?;
