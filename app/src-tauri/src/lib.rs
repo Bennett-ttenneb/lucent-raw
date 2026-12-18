@@ -1714,6 +1714,46 @@ fn catalog_remove(state: tauri::State<'_, AppState>, id: String) -> Result<Catal
     list_catalogs(&state)
 }
 
+/// Take catalogs off the list and move their own files (database, previews, backups) to the Recycle Bin. The photos are never touched, and a folder
+/// that holds anything else is left in place. The open catalog cannot be deleted. Nothing is changed unless every one of them can be.
+#[tauri::command]
+fn catalog_delete(state: tauri::State<'_, AppState>, ids: Vec<String>) -> Result<CatalogList, String> {
+    let mut jobs: Vec<(String, PathBuf)> = vec![];
+    {
+        let reg = state.registry.lock().map_err(|_| "busy".to_string())?;
+        for id in &ids {
+            if *id == reg.current {
+                return Err("The catalog that is open cannot be deleted. Switch to another one first.".into());
+            }
+            let e = reg.items.iter().find(|e| e.id == *id).ok_or("That catalog is not on the list.")?;
+            jobs.push((id.clone(), PathBuf::from(&e.path)));
+        }
+    }
+    let mut files: Vec<PathBuf> = vec![];
+    for (_, dir) in &jobs {
+        if dir.is_dir() {
+            if !catalogs::looks_like_catalog(dir) {
+                return Err(format!("{} does not look like a catalog folder, so nothing was deleted.", dir.display()));
+            }
+            files.extend(catalogs::own_files(dir));
+        }
+    }
+    if !files.is_empty() {
+        trash::delete_all(&files).map_err(|e| format!("The catalog files could not be moved to the Recycle Bin, so nothing was deleted: {e}"))?;
+    }
+    for (_, dir) in &jobs {
+        let _ = std::fs::remove_dir(dir); // only if it is now empty
+    }
+    {
+        let mut reg = state.registry.lock().map_err(|_| "busy".to_string())?;
+        for (id, _) in &jobs {
+            reg.remove(id)?;
+        }
+    }
+    save_registry(&state)?;
+    list_catalogs(&state)
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SourceItem {
@@ -3722,6 +3762,7 @@ pub fn run() {
             catalog_switch,
             catalog_rename,
             catalog_remove,
+            catalog_delete,
             import_scan,
             import_list,
             portrait_detect,

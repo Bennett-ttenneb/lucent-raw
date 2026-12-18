@@ -1,4 +1,5 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
+import { photoMenu, selectForMenu, showMenu } from '../lib/context'
 import { useEffect, useRef } from 'react'
 import { PAGE, useStore } from '../lib/store'
 import { plural } from '../lib/format'
@@ -67,6 +68,11 @@ export function Filmstrip() {
               style={{ transform: `translateX(${it.start}px)`, width: SIZE }}
               aria-label={p ? p.name : 'Loading'}
               onClick={() => useStore.getState().clickIndex(it.index, 'single')}
+              onContextMenu={(e) => {
+                if (!p) return
+                selectForMenu(p.id, it.index)
+                showMenu(e, 'Photo', photoMenu())
+              }}
             >
               <span className="n" aria-hidden>
                 {it.index + 1}

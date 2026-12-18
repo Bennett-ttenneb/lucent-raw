@@ -7,19 +7,25 @@ const saved = (page: Page) => bar(page).getByRole('group', { name: 'Saved filter
 test.describe('F26 library: gaps in the must-have list', () => {
   test('LG1 a filter can be kept under a name, cleared, and brought back with one choice, and it is still there after a reload', async ({ page }) => {
     await open(page)
-    const all = await cells(page).count()
+    const all = 96 // the demo catalog
+    // the grid's own count (no grid on screen means nothing matched); the cells in the page are only the ones in view
+    const count = async () => {
+      const g = page.getByRole('grid', { name: /^Photo grid, / })
+      if ((await g.count()) === 0) return 0
+      return Number(((await g.getAttribute('aria-label')) ?? '').match(/Photo grid, (\d+)/)?.[1] ?? 0)
+    }
     await bar(page).getByRole('tab', { name: 'Attribute' }).click()
     await bar(page).getByLabel('Flag').selectOption('pick')
-    await expect.poll(async () => cells(page).count()).toBeLessThan(all)
+    await expect.poll(async () => count()).toBeLessThan(all)
     await saved(page).getByRole('button', { name: 'Keep this filter…' }).click()
     await saved(page).getByLabel('Name for this filter').fill('Just picks')
     await saved(page).getByRole('button', { name: 'Keep', exact: true }).click()
     await expect(saved(page).getByRole('combobox')).toHaveValue('Just picks')
     await bar(page).getByRole('tab', { name: 'None' }).click()
-    await expect.poll(async () => cells(page).count()).toBe(all)
+    await expect.poll(async () => count()).toBe(all)
     await saved(page).getByRole('combobox').selectOption('Just picks')
     await expect(bar(page).getByLabel('Flag')).toHaveValue('pick')
-    await expect.poll(async () => cells(page).count()).toBeLessThan(all)
+    await expect.poll(async () => count()).toBeLessThan(all)
     await page.reload()
     await expect(saved(page).getByRole('combobox').locator('option', { hasText: 'Just picks' })).toHaveCount(1)
   })
@@ -78,6 +84,29 @@ test.describe('F26 library: edited and not edited', () => {
     await grid(all)
     await saved(page).getByRole('combobox').selectOption('Edited only')
     await expect(bar(page).getByLabel('Edits')).toHaveValue('yes')
+  })
+
+  test('EO1 the Edited only button shows just the edited photos, from any filter tab, and a second click shows all again', async ({ page }) => {
+    await open(page)
+    const all = 96 // the demo catalog
+    const grid = (n: number) => expect(page.getByRole('grid', { name: new RegExp(`^Photo grid, ${n} photos?`) })).toBeVisible()
+    await cells(page).first().click()
+    await page.getByRole('tab', { name: 'Develop' }).click()
+    const box = page.getByRole('textbox', { name: 'Exposure value', exact: true })
+    await box.click()
+    await box.fill('1')
+    await box.press('Enter')
+    await page.getByRole('tab', { name: 'Library' }).click()
+    const only = bar(page).getByRole('button', { name: 'Edited only', exact: true })
+    await only.click()
+    await expect(only).toHaveAttribute('aria-pressed', 'true')
+    await grid(1)
+    await bar(page).getByRole('tab', { name: 'Text' }).click()
+    await expect(only).toHaveAttribute('aria-pressed', 'true')
+    await grid(1)
+    await only.click()
+    await expect(only).toHaveAttribute('aria-pressed', 'false')
+    await grid(all)
   })
 })
 

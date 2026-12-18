@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState, type CSSProperties } from 'react'
 import { FilterBar, ModuleBar, Toolbar } from './components/Bars'
 import { CatalogsDialog } from './components/Catalogs'
 import { MenuBar } from './components/MenuBar'
+import { ContextMenu } from './components/ContextMenu'
+import { installContextMenus } from './lib/context'
 import { MissingDialog } from './components/Missing'
 import { SidecarsDialog } from './components/Sidecars'
 import { PreferencesDialog } from './components/Preferences'
@@ -233,6 +235,7 @@ export default function App() {
   const activePhotoId = useStore((s) => s.photoAt(s.active)?.id ?? null)
   useShortcuts()
   useEffect(() => startSecondSync(), [])
+  useEffect(() => installContextMenus(), [])
   // an AI assistant changed something through the AI connection: show it, and re-read the photo that is open in Develop
   useEffect(() => {
     let off = () => {}
@@ -291,6 +294,7 @@ export default function App() {
     <div className="app" data-hide-left={hideLeft || undefined} data-hide-right={hideRight || undefined} data-hide-film={hideFilm || undefined} data-hide-top={hideTop || undefined} style={{ '--left-w': leftW + 'px', '--right-w': rightW + 'px', '--main-cols': `${hideLeft ? '' : leftW + 'px '}1fr${hideRight ? '' : ' ' + rightW + 'px'}` } as CSSProperties}>
       <ModuleBar />
       <MenuBar />
+      <ContextMenu />
       {module === 'library' || module === 'develop' || module === 'retouch' || module === 'relight' || module === 'book' || module === 'print' ? (
         <>
           {module === 'print' ? (

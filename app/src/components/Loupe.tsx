@@ -1,4 +1,5 @@
 import { useStore } from '../lib/store'
+import { photoMenu, showMenu } from '../lib/context'
 import { exposureLine } from '../lib/format'
 import { Thumb } from './Thumb'
 import { Marks } from './Marks'
@@ -17,7 +18,7 @@ export function Loupe() {
     )
   }
   return (
-    <div className="loupe" onDoubleClick={() => useStore.setState({ view: 'grid' })}>
+    <div className="loupe" onDoubleClick={() => useStore.setState({ view: 'grid' })} onContextMenu={(e) => showMenu(e, 'Photo', photoMenu())}>
       <Thumb photo={photo} level="standard" className="loupe-img" />
       <div className="overlay" aria-hidden>
         {photo.name}

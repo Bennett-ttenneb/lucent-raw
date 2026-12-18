@@ -821,6 +821,15 @@ export function createMockApi(seedCount = 96, opts: MockOptions = {}): Api {
       saved.delete(id)
       return catalogList()
     },
+    catalogDelete: async (ids) => {
+      if (ids.includes(currentCat)) throw new Error('The catalog that is open cannot be deleted. Switch to another one first.')
+      for (const id of ids) if (!cats.some((x) => x.id === id)) throw new Error('That catalog is not on the list.')
+      for (const id of ids) {
+        cats.splice(cats.findIndex((x) => x.id === id), 1)
+        saved.delete(id)
+      }
+      return catalogList()
+    },
     pickFolder: async (title) => opts.pick ?? (title.toLowerCase().includes('destination') ? 'C:/Demo/Library' : 'C:/Demo/Card'),
     importScan: async (source) => {
       if (source.includes('Missing')) throw new Error('That folder does not exist.')

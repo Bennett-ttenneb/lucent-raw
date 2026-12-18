@@ -29,6 +29,42 @@ test.describe('F13 catalogs', () => {
     await expect(dlg.getByRole('button', { name: 'Remove Main catalog from the list' })).toBeDisabled()
   })
 
+  test('CA9 catalogs can be ticked, and a right-click removes them from the list or deletes them, one or several at once', async ({ page }) => {
+    await openDialog(page)
+    await makeCatalog(page, 'Second')
+    await chip(page).click()
+    await makeCatalog(page, 'Third')
+    await chip(page).click()
+    await dialog(page).getByRole('button', { name: 'Switch to Main catalog' }).click()
+    await chip(page).click()
+    const dlg = dialog(page)
+    await expect(rows(page)).toHaveCount(3)
+    // a right-click on one row picks it and offers the catalog actions, not the browser's
+    await rows(page).nth(1).click({ button: 'right' })
+    const menu = page.getByRole('menu', { name: 'Catalog options' })
+    await expect(menu.getByRole('menuitem', { name: 'Remove "Second" from the list' })).toBeVisible()
+    await expect(menu.getByRole('menuitem', { name: 'Back' })).toHaveCount(0)
+    await menu.getByRole('menuitem', { name: 'Remove "Second" from the list' }).click()
+    await expect(dlg.getByRole('alertdialog')).toContainText('off the list')
+    await dlg.getByRole('button', { name: 'Keep' }).click()
+    await expect(rows(page)).toHaveCount(3)
+    // select all by the menu, then the open catalog is refused with the reason
+    await rows(page).nth(1).click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'Select all' }).click()
+    await expect(dlg.getByText('3 catalogs selected')).toBeVisible()
+    await rows(page).nth(1).click({ button: 'right' })
+    await expect(page.getByRole('menuitem', { name: /^Delete 3 catalogs/ })).toHaveAttribute('aria-disabled', 'true')
+    await page.keyboard.press('Escape')
+    // tick the two that are not open and delete them
+    await dlg.getByLabel('Select Main catalog').uncheck()
+    await rows(page).nth(1).click({ button: 'right' })
+    await page.getByRole('menuitem', { name: /^Delete 2 catalogs/ }).click()
+    await expect(dlg.getByRole('alertdialog')).toContainText('Recycle Bin')
+    await dlg.getByRole('button', { name: 'Delete 2 catalogs' }).click()
+    await expect(rows(page)).toHaveCount(1)
+    await expect(rows(page).first()).toContainText('Main catalog')
+  })
+
   test('CA2 a new catalog is made, opened, named in the Library and starts empty', async ({ page }) => {
     await openDialog(page)
     await makeCatalog(page, 'Weddings 2026')

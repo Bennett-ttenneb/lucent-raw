@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { photoMenu, showMenu } from '../lib/context'
 import { usePrefs } from '../lib/prefs'
 import { withPanelsOff } from '../lib/panelEyes'
 import { SoftProofPanel } from './SoftProof'
@@ -1107,6 +1108,7 @@ export function DevelopStage({ onImage }: { onImage: (img: HTMLImageElement | nu
         onPointerUp={up}
         onPointerCancel={() => (drag.current = null)}
         onWheel={wheel}
+        onContextMenu={(e) => showMenu(e, 'Photo', photoMenu())}
       >
         {picture}
         {clipping && fitBox && shown && !cropEdit && !zoom.on && !showOriginal && <ClippingOverlay box={fitBox} img={shown.img} />}

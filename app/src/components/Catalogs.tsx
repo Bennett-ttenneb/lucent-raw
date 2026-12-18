@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { showMenu, type CtxEntry } from '../lib/context'
 import { api } from '../lib/api'
 import { useBook } from '../lib/book'
 import { useDevelop } from '../lib/develop'
@@ -31,6 +32,9 @@ export function CatalogsDialog() {
   const [name, setName] = useState('')
   const [where, setWhere] = useState<string | null>(null)
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null)
+  // the catalogs ticked in the list (a right-click acts on them), and an action waiting for a yes
+  const [chosen, setChosen] = useState<Set<string>>(new Set())
+  const [pending, setPending] = useState<{ kind: 'forget' | 'delete'; ids: string[] } | null>(null)
   const [share, setShare] = useState<{ name: string; previews: boolean; working: boolean; note: string | null; error: string | null }>({ name: 'Exported photos', previews: true, working: false, note: null, error: null })
   const picked = useStore((s) => s.selected.size || (s.photoAt(s.active) ? 1 : 0))
   const [care, setCare] = useState<{ check: CatalogCheck | null; backup: CatalogBackup | null; optimized: { before: number; after: number } | null; last: string | null; working: 'check' | 'backup' | 'optimize' | null; error: string | null }>({ check: null, backup: null, optimized: null, last: null, working: null, error: null })
@@ -49,6 +53,8 @@ export function CatalogsDialog() {
     setName('')
     setWhere(null)
     setConfirmRemove(null)
+    setChosen(new Set())
+    setPending(null)
     setShare((s) => ({ ...s, working: false, note: null, error: null }))
     setCare({ check: null, backup: null, optimized: null, last: null, working: null, error: null })
     void refresh()
@@ -150,8 +156,70 @@ export function CatalogsDialog() {
     }
   }
 
+  const names = (ids: string[]) => (ids.length === 1 ? `"${list?.items.find((i) => i.id === ids[0])?.name ?? 'this catalog'}"` : `${ids.length} catalogs`)
+  const tick = (id: string, on: boolean) =>
+    setChosen((p) => {
+      const n = new Set(p)
+      if (on) n.add(id)
+      else n.delete(id)
+      return n
+    })
+  const forgetMany = async (ids: string[]) => {
+    setBusy(true)
+    setError(null)
+    try {
+      let l: CatalogList | null = null
+      for (const id of ids) l = await api().catalogRemove(id)
+      if (l) setList(l)
+      setChosen(new Set())
+      setPending(null)
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const deleteMany = async (ids: string[]) => {
+    setBusy(true)
+    setError(null)
+    try {
+      setList(await api().catalogDelete(ids))
+      setChosen(new Set())
+      setPending(null)
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  const menuFor = (c: CatalogEntry): CtxEntry[] => {
+    const ids = chosen.has(c.id) ? [...chosen] : [c.id]
+    const items = ids.map((id) => list?.items.find((i) => i.id === id)).filter((x): x is CatalogEntry => !!x)
+    const one = items.length === 1 ? items[0] : null
+    const hasOpen = items.some((i) => i.current)
+    const why = hasOpen ? 'The catalog that is open cannot be removed. Switch to another one first.' : undefined
+    return [
+      { label: one ? `Switch to ${names(ids)}` : 'Switch to', run: () => one && void run(() => api().catalogSwitch(one.id), (l) => `Now working in "${nameOf(l)}".`), disabled: !one ? 'Choose one catalog to switch to it' : one.current ? 'It is already open' : !one.exists ? 'Its folder was not found' : undefined },
+      { label: 'Rename…', run: () => one && setRenaming({ id: one.id, text: one.name }), disabled: one ? undefined : 'Choose one catalog to rename it' },
+      'line',
+      { label: `Remove ${names(ids)} from the list`, run: () => setPending({ kind: 'forget', ids }), disabled: why },
+      { label: `Delete ${names(ids)}…`, run: () => setPending({ kind: 'delete', ids }), disabled: why, danger: true },
+      'line',
+      { label: 'Select all', keys: 'Ctrl+A', run: () => setChosen(new Set(list?.items.map((i) => i.id) ?? [])) },
+      { label: 'Select none', run: () => setChosen(new Set()), disabled: chosen.size ? undefined : 'Nothing is selected' },
+    ]
+  }
+
   const row = (c: CatalogEntry) => (
-    <li key={c.id} className={c.current ? 'catalog-row current' : 'catalog-row'}>
+    <li
+      key={c.id}
+      className={(c.current ? 'catalog-row current' : 'catalog-row') + (chosen.has(c.id) ? ' picked' : '')}
+      onContextMenu={(e) => {
+        if (!chosen.has(c.id)) setChosen(new Set([c.id]))
+        showMenu(e, 'Catalog', menuFor(c))
+      }}
+    >
+      <input type="checkbox" className="catalog-tick" aria-label={`Select ${c.name}`} checked={chosen.has(c.id)} disabled={busy} onChange={(e) => tick(c.id, e.target.checked)} />
       <div className="catalog-main">
         {renaming?.id === c.id ? (
           <form
@@ -249,7 +317,54 @@ export function CatalogsDialog() {
     <Dialog open={open} onClose={close} title="Catalogs" wide busy={busy}>
       <div className="form">
         <p>A catalog is where Lucent Raw keeps what you do to your photos: ratings, flags, keywords, collections and edits. Your original files are never moved or changed. Keep one catalog for everything, or one for each client or year.</p>
-        <ul className="catalog-list" aria-label="Your catalogs">
+        {list && list.items.length > 1 && (
+          <div className="row catalog-bulk" role="group" aria-label="Choose catalogs">
+            <label className="inline">
+              <input type="checkbox" aria-label="Select all catalogs" checked={chosen.size === list.items.length} onChange={(e) => setChosen(e.target.checked ? new Set(list.items.map((i) => i.id)) : new Set())} />
+              Select all
+            </label>
+            {chosen.size > 0 && (
+              <>
+                <span className="hint">{plural(chosen.size, 'catalog')} selected</span>
+                <button type="button" className="btn sm" disabled={busy} onClick={() => setPending({ kind: 'forget', ids: [...chosen] })}>
+                  Remove from the list
+                </button>
+                <button type="button" className="btn sm danger" disabled={busy} onClick={() => setPending({ kind: 'delete', ids: [...chosen] })}>
+                  Delete…
+                </button>
+              </>
+            )}
+          </div>
+        )}
+        {pending && (
+          <div className="confirm-box" role="alertdialog" aria-label={pending.kind === 'delete' ? 'Confirm deleting catalogs' : 'Confirm removing catalogs'}>
+            {pending.kind === 'delete' ? (
+              <p>
+                Delete {names(pending.ids)}? The catalog files (its database, previews and backups) are moved to the Recycle Bin. <strong>Your photos are not touched.</strong> You will not be able to open {pending.ids.length === 1 ? 'it' : 'them'} again unless you restore {pending.ids.length === 1 ? 'it' : 'them'} from the Recycle Bin.
+              </p>
+            ) : (
+              <p>Take {names(pending.ids)} off the list? Their folders and photos are not touched, and you can add {pending.ids.length === 1 ? 'it' : 'them'} back with Open an existing catalog.</p>
+            )}
+            <div className="row">
+              <button type="button" className="btn sm danger" disabled={busy} onClick={() => void (pending.kind === 'delete' ? deleteMany(pending.ids) : forgetMany(pending.ids))}>
+                {pending.kind === 'delete' ? `Delete ${names(pending.ids)}` : 'Take off the list'}
+              </button>
+              <button type="button" className="btn sm" onClick={() => setPending(null)}>
+                Keep
+              </button>
+            </div>
+          </div>
+        )}
+        <ul
+          className="catalog-list"
+          aria-label="Your catalogs"
+          onKeyDown={(e) => {
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && !(e.target instanceof HTMLInputElement && e.target.type === 'text')) {
+              e.preventDefault()
+              setChosen(new Set(list?.items.map((i) => i.id) ?? []))
+            }
+          }}
+        >
           {list?.items.map(row)}
         </ul>
         <fieldset className="export-group">

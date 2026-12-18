@@ -1,4 +1,5 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
+import { photoMenu, selectForMenu, showMenu } from '../lib/context'
 import { hasFilter } from '../lib/filters'
 import { useEffect, useRef, useState } from 'react'
 import { PAGE, useStore } from '../lib/store'
@@ -100,6 +101,11 @@ export function Grid() {
                   onDoubleClick={() => {
                     useStore.getState().clickIndex(i, 'single')
                     useStore.setState({ view: 'loupe' })
+                  }}
+                  onContextMenu={(e) => {
+                    if (!p) return
+                    selectForMenu(p.id, i)
+                    showMenu(e, 'Photo', photoMenu())
                   }}
                 >
                   <span className="n" aria-hidden>

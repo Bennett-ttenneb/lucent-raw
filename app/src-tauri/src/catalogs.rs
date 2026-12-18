@@ -73,6 +73,16 @@ pub fn looks_like_catalog(dir: &Path) -> bool {
     dir.join("catalog.db").is_file()
 }
 
+/// The files and folders that belong to a catalog itself (its database, previews and backups), and nothing else that may sit in the same
+/// folder: a catalog can live in a folder that also holds photos, and those are never in this list.
+pub fn own_files(dir: &Path) -> Vec<PathBuf> {
+    ["catalog.db", "catalog.db-wal", "catalog.db-shm", "catalog.db-journal", "catalog.db.restoring", "catalog.db.before-restore", "previews", "backups"]
+        .iter()
+        .map(|n| dir.join(n))
+        .filter(|p| p.exists())
+        .collect()
+}
+
 /// How many photos a catalog holds, read without changing anything; nothing if it cannot be read.
 pub fn count_photos(dir: &Path) -> Option<i64> {
     let db = dir.join("catalog.db");
@@ -158,6 +168,20 @@ impl Registry {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_catalogs_own_files_are_listed_never_photos_that_share_its_folder() {
+        let d = tempfile::tempdir().unwrap();
+        for f in ["catalog.db", "catalog.db-wal", "IMG_0001.CR2", "notes.txt"] {
+            std::fs::write(d.path().join(f), "x").unwrap();
+        }
+        std::fs::create_dir(d.path().join("previews")).unwrap();
+        std::fs::create_dir(d.path().join("Holiday")).unwrap();
+        let mut names: Vec<String> = own_files(d.path()).iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
+        names.sort();
+        assert_eq!(names, ["catalog.db", "catalog.db-wal", "previews"]);
+        assert!(own_files(&d.path().join("missing")).is_empty());
+    }
 
     #[test]
     fn names_are_tidied_and_refused_when_empty_long_or_odd() {

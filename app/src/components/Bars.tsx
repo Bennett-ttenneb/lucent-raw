@@ -184,10 +184,10 @@ export function FilterBar() {
       setText('')
       void setFilters({ text: undefined, minRating: undefined, flag: undefined, label: undefined, edited: undefined, copies: undefined, ...NO_META })
     } else if (t === 'text') {
-      void setFilters({ minRating: undefined, flag: undefined, label: undefined, edited: undefined, copies: undefined, ...NO_META })
+      void setFilters({ minRating: undefined, flag: undefined, label: undefined, copies: undefined, ...NO_META })
     } else if (t === 'metadata') {
       setText('')
-      void setFilters({ text: undefined, minRating: undefined, flag: undefined, label: undefined, edited: undefined, copies: undefined })
+      void setFilters({ text: undefined, minRating: undefined, flag: undefined, label: undefined, copies: undefined })
     } else {
       setText('')
       void setFilters({ text: undefined, ...NO_META })
@@ -204,6 +204,9 @@ export function FilterBar() {
           </button>
         ))}
       </div>
+      <button type="button" className="btn sm" aria-pressed={filters.edited === 'yes'} title="Show only the photos you have edited. Click again to show all." onClick={() => void setFilters({ edited: filters.edited === 'yes' ? undefined : 'yes' })}>
+        Edited only
+      </button>
       <SavedFilters
         onApplied={(t, txt) => {
           setTab(t)

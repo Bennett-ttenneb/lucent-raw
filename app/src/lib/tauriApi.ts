@@ -132,6 +132,7 @@ export const tauriApi: Api = {
   catalogSwitch: async (id) => switched(await call('catalog_switch', { id })),
   catalogRename: (id, name) => call('catalog_rename', { id, name }),
   catalogRemove: (id) => call('catalog_remove', { id }),
+  catalogDelete: (ids) => call('catalog_delete', { ids }),
   pickFolder: async (title) => {
     const r = await open({ directory: true, multiple: false, title })
     return typeof r === 'string' ? r : null

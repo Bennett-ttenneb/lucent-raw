@@ -1113,6 +1113,8 @@ export interface Api {
   catalogRename(id: string, name: string): Promise<CatalogList>
   /** Forget a catalog. Its folder and photos are not touched. The open one cannot be removed. */
   catalogRemove(id: string): Promise<CatalogList>
+  /** Take catalogs off the list and move their own files (database, previews, backups) to the Recycle Bin. Photos are never touched. */
+  catalogDelete(ids: string[]): Promise<CatalogList>
   pickFolder(title: string): Promise<string | null>
   importScan(source: string): Promise<{ images: number; raw: number }>
   /** Every supported photo under a folder, for choosing which to import. */

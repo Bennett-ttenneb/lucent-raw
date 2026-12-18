@@ -38,10 +38,15 @@ Thank you for trying Lucent Raw. This is an early version (0.1). It is a RAW pho
 - **Windows.** Windows 10 or 11, 64-bit, with Microsoft's WebView2 (already on Windows 11 and on up-to-date Windows 10).
 - **Linux.** 64-bit, with WebKitGTK 4.1 (the builds are made on Ubuntu 22.04, so use that or newer). Print and display profiles do not work on Linux.
 
-## New in this build (Beta 13, + Animal, a Background blur slider and licence notices)
+## New in this build (Beta 13)
 
+- **Right-click menus.** Right-clicking a photo (in the grid, the filmstrip, the big picture or Develop) now shows photo actions: Pick, Reject, ratings, colour labels, Quick Collection, copy and paste settings, rotate, virtual copy, Export, Open in an external editor and Remove from catalog. A text box gets Cut, Copy, Paste and Select all. The browser's own menu (Back, Refresh, Save as, Print) no longer appears anywhere.
+- **Catalogs: remove and delete, several at once.** Tick catalogs (or Select all), or right-click one, to take them off the list or delete them. Delete moves the catalog's own files (database, previews, backups) to the Recycle Bin after you confirm. Your photos are never touched, and the open catalog cannot be removed.
+- **Edited only** button in the Library filter bar: one click shows just the photos you have edited.
+- **Fixed: Relight drew a bright or dark outline round the subject.** A sudden change in depth at the subject's edge was being lit like a steep slope; it is now treated as an edge.
+- **New: + Animal** (Masks panel). It finds the most prominent thing in the picture, such as an animal, and outlines all of it. It does not know an animal from a person or an object: if the main subject is something else, it outlines that. For several animals, or one that is not the main thing, use **+ Object** and click it.
+- **New: Background blur slider** in the Masks panel. Set the strength before you press **Blur the background**; afterwards the same slider moves that blur.
 - **Licence notices now come with the program.** The installer puts a `licences` folder next to the program with the licence text of every library and AI model it uses, as the licences ask. Preferences > About already said it was there.
-- **New: Background blur slider** in the Masks panel. Set the strength before you press **Blur the background**; afterwards the same slider moves that blur. The blur shape and glow are still under the mask.
 - **New: + Animal** (Masks panel). It finds the most prominent thing in the picture, such as an animal, and outlines all of it. It does not know an animal from a person or an object: if the main subject is something else, it outlines that. For several animals, or one that is not the main thing, use **+ Object** and click it. Not yet tried on many real animal photos.
 
 ## Before that (Beta 12, colour rules)

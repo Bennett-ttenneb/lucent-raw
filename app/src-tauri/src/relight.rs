@@ -8,6 +8,10 @@ use image::{GrayImage, RgbImage};
 use serde::{Deserialize, Serialize};
 
 pub const MAX_LIGHTS: usize = 4;
+/// How steep a surface can be (rise over run) before it counts as the edge of a thing rather than a surface, and the steepness at which it is
+/// taken as flat altogether.
+const STEEP_FROM: f32 = 0.6;
+const STEEP_TO: f32 = 1.4;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -104,7 +108,15 @@ pub fn apply(img: &RgbImage, rl: &Relight, ox: u32, oy: u32, fw: u32, fh: u32) -
                         let u = (ox + x) as f32 / fw as f32 + 0.5 / fw as f32;
                         let p = [u * aw, v * ah, z_at(u, v)];
                         // the way the surface faces, from how the relief changes to the right and downward
-                        let (dzdx, dzdy) = if has_depth { ((z_at(u + step, v) - z_at(u - step, v)) / (2.0 * step * aw), (z_at(u, v + step) - z_at(u, v - step)) / (2.0 * step * ah)) } else { (0.0, 0.0) };
+                        // A jump in depth (the edge of a person against what is behind) is a cliff, not a slope you can light: left in, it makes a bright or
+                        // dark outline round the subject. So a surface that is too steep to be one is taken as flat.
+                        let (dzdx, dzdy) = if has_depth {
+                            let (gx, gy) = ((z_at(u + step, v) - z_at(u - step, v)) / (2.0 * step * aw), (z_at(u, v + step) - z_at(u, v - step)) / (2.0 * step * ah));
+                            let keep = 1.0 - crate::develop::smoothstep(STEEP_FROM, STEEP_TO, (gx * gx + gy * gy).sqrt());
+                            (gx * keep, gy * keep)
+                        } else {
+                            (0.0, 0.0)
+                        };
                         let nl = (1.0 + dzdx * dzdx + dzdy * dzdy).sqrt();
                         let n = [-dzdx / nl, -dzdy / nl, 1.0 / nl];
                         let mut gain = [0f32; 3];
@@ -141,6 +153,21 @@ mod tests {
 
     fn grey() -> RgbImage {
         RgbImage::from_pixel(100, 80, Rgb([100, 100, 100]))
+    }
+
+
+    #[test]
+    fn a_jump_in_depth_is_an_edge_not_a_surface_so_no_bright_or_dark_outline_appears_there() {
+        // near (white) on the left, far (dark) on the right, with the soft step a depth model makes at a subject's edge
+        let map = GrayImage::from_fn(128, 128, |x, _| image::Luma([(51.0 + 153.0 * (1.0 - ((x as f32 - 62.0) / 4.0).clamp(0.0, 1.0))) as u8]));
+        let text = crate::subject::encode(&map).unwrap();
+        let light = Light { x: 0.9, y: 0.5, height: 0.15, size: 0.9, brightness: 70.0, ..Default::default() };
+        let lit = apply(&grey(), &Relight { depth: text, relief: 100.0, lights: vec![light] }, 0, 0, 100, 80);
+        let row: Vec<f32> = (0..100).map(|x| lit.get_pixel(x, 40)[0] as f32).collect();
+        // the pixels at the step must lie between the level on its left and the level on its right: no line brighter or darker than both
+        let (a, b) = (row[40], row[60]);
+        let worst = (46..54).map(|x| (row[x] - a.max(b)).max(a.min(b) - row[x]).max(0.0)).fold(0.0f32, f32::max);
+        assert!(worst < 12.0, "an outline of {worst} levels at the depth step: {:?}", &row[42..58]);
     }
 
     #[test]
