@@ -1,8 +1,9 @@
-﻿import { useRef } from 'react'
+﻿import { useRef, useState } from 'react'
 import { DEFAULT_RECIPE, type Recipe } from '../lib/types'
 import { useDevelop } from '../lib/develop'
 import { Panel } from './Primitives'
 import { SliderRow } from './SliderRow'
+import { applyHarmony, BASE_COLOURS, HARMONIES, harmonyHues, type HarmonyId } from '../lib/harmony'
 
 type Grading = Recipe['grading']
 type WheelKey = 'shadows' | 'midtones' | 'highlights' | 'global'
@@ -74,6 +75,108 @@ function ColourWheel({ k, name, value }: { k: WheelKey; name: string; value: Whe
   )
 }
 
+/** The colours a rule would use, as dots, so the person sees what a rule does before choosing it. */
+function RuleDots({ id, base }: { id: HarmonyId; base: number }) {
+  const hues = harmonyHues(id, base).filter((h): h is number => h !== null)
+  return (
+    <span className="rule-dots" aria-hidden>
+      {hues.map((h, i) => (
+        <span key={i} style={{ background: `hsl(${h} 70% 50%)` }} />
+      ))}
+    </span>
+  )
+}
+
+/**
+ * Colour rules: pick a rule (opposites 180° apart, neighbours, a triangle...), a base colour and how strong; the wheels below are set to match
+ * in one step. They stay free to move by hand afterwards.
+ */
+function RulesGroup() {
+  const [rule, setRule] = useState<HarmonyId | null>(null)
+  const [base, setBase] = useState(200)
+  const [strength, setStrength] = useState(40)
+  const run = (id: HarmonyId, b: number, s: number, commit: boolean, label: string) => {
+    const g = applyHarmony(id, b, s, grading())
+    if (commit) void store().setAndCommit({ grading: g }, { label, deltaText: null, valueText: `${Math.round(b)}°, ${Math.round(s)}` })
+    else store().live({ grading: g })
+  }
+  const note = HARMONIES.find((h) => h.id === rule)?.note
+  return (
+    <fieldset className="sgroup" aria-label="Colour rules">
+      <legend>Colour rules</legend>
+      <div className="row" role="group" aria-label="Colour rule">
+        {HARMONIES.map((h) => (
+          <button
+            key={h.id}
+            type="button"
+            className="btn sm"
+            aria-pressed={rule === h.id}
+            title={h.note}
+            onClick={() => {
+              setRule(h.id)
+              run(h.id, base, strength, true, `Colour rule: ${h.label}`)
+            }}
+          >
+            <RuleDots id={h.id} base={base} /> {h.label}
+          </button>
+        ))}
+      </div>
+      <div className="row" role="group" aria-label="Base colour">
+        {BASE_COLOURS.map((c) => (
+          <button
+            key={c.label}
+            type="button"
+            className="btn sm"
+            aria-pressed={rule !== null && Math.round(base) === c.hue}
+            title={`Start from ${c.label.toLowerCase()}`}
+            disabled={rule === null}
+            onClick={() => {
+              setBase(c.hue)
+              if (rule) run(rule, c.hue, strength, true, `Colour rule: ${c.label.toLowerCase()} base`)
+            }}
+          >
+            <span className="rule-dots" aria-hidden>
+              <span style={{ background: `hsl(${c.hue} 70% 50%)` }} />
+            </span>{" "}
+            {c.label}
+          </button>
+        ))}
+      </div>
+      <SliderRow
+        id="sl-rule-base"
+        label="Base colour"
+        value={base}
+        min={0}
+        max={360}
+        step={1}
+        digits={0}
+        onLive={(v) => {
+          setBase(v)
+          if (rule) run(rule, v, strength, false, "")
+        }}
+        onCommit={() => rule && run(rule, base, strength, true, "Colour rule: base colour")}
+        onReset={() => setBase(200)}
+      />
+      <SliderRow
+        id="sl-rule-strength"
+        label="Rule strength"
+        value={strength}
+        min={0}
+        max={100}
+        step={1}
+        digits={0}
+        onLive={(v) => {
+          setStrength(v)
+          if (rule) run(rule, base, v, false, "")
+        }}
+        onCommit={() => rule && run(rule, base, strength, true, "Colour rule: strength")}
+        onReset={() => setStrength(40)}
+      />
+      <p className="hint">{note ?? "Choose a rule to set the wheels from a base colour. You can still move every wheel by hand afterwards."}</p>
+    </fieldset>
+  )
+}
+
 /**
  * Colour grading: a wheel for the shadows, midtones and highlights and one for the whole picture. Drag a wheel's dot to pick a colour; the Hue,
  * Saturation and Luminance sliders say the same in numbers. Blending and Balance share the tones between the regions.
@@ -133,6 +236,7 @@ export function GradingPanel() {
         </button>
       }
     >
+      <RulesGroup />
       {WHEELS.map((w) => sliders(w.key, w.name))}
       {shared('blending', 'Blending', 0, 100, 50)}
       {shared('balance', 'Balance', -100, 100, 0)}

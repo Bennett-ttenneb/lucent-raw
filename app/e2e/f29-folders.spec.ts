@@ -564,6 +564,25 @@ test.describe('F29 export resolution', () => {
 })
 
 test.describe('F29 colour grading', () => {
+  test('CG0 a colour rule sets the wheels from a base colour in one step, and the wheels can still be moved by hand', async ({ page }) => {
+    await open(page)
+    await page.getByRole('gridcell').first().click()
+    await page.getByRole('tab', { name: 'Develop' }).click()
+    const panel = page.locator('section.panel[data-title="Colour grading"]')
+    await panel.getByRole('button', { name: 'Colour grading', exact: true }).click()
+    await panel.getByRole('button', { name: /Opposites \(180°\)/ }).click()
+    await expect(panel.getByRole('slider', { name: 'Shadows hue' })).toHaveValue('200')
+    await expect(panel.getByRole('slider', { name: 'Highlights hue' })).toHaveValue('20')
+    await expect(panel.getByRole('slider', { name: 'Shadows colour' })).toHaveValue('40')
+    // a new base colour moves both ends of the rule
+    await panel.getByRole('button', { name: 'Orange' }).click()
+    await expect(panel.getByRole('slider', { name: 'Shadows hue' })).toHaveValue('30')
+    await expect(panel.getByRole('slider', { name: 'Highlights hue' })).toHaveValue('210')
+    // by hand afterwards
+    await panel.getByRole('slider', { name: 'Shadows colour' }).fill('70')
+    await expect(panel.getByRole('slider', { name: 'Shadows colour' })).toHaveValue('70')
+    await expect(panel.getByRole('slider', { name: 'Highlights hue' })).toHaveValue('210')
+  })
   test('CG1 the colour wheels set hue and colour, the sliders say it in numbers, and Reset puts it back', async ({ page }) => {
     await open(page)
     await page.getByRole('gridcell').first().click()

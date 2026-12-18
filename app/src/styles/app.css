@@ -674,4 +674,7 @@ html[data-lights="dim"] .app, html[data-lights="dim"] .main, html[data-lights="d
 .marks-label{width:12px;height:12px;border-radius:50%;background:#888}
 .marks-label[data-label="red"]{background:#e5534b}.marks-label[data-label="yellow"]{background:#e8c53b}.marks-label[data-label="green"]{background:#4caf6a}.marks-label[data-label="blue"]{background:#4a8df0}.marks-label[data-label="purple"]{background:#a074d6}
 .basic-actions{flex-wrap:nowrap}.basic-actions .btn{padding-inline:8px;white-space:nowrap;min-width:0}
+.sgroup .row+.row{margin-top:var(--space-2)}
+.rule-dots{display:inline-flex;gap:2px;vertical-align:middle}
+.rule-dots span{width:9px;height:9px;border-radius:50%;box-shadow:0 0 0 1px color-mix(in srgb,var(--color-text) 35%,transparent)}
 .donate{display:inline-flex;align-items:center;gap:6px}

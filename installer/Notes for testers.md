@@ -38,7 +38,11 @@ Thank you for trying Lucent Raw. This is an early version (0.1). It is a RAW pho
 - **Windows.** Windows 10 or 11, 64-bit, with Microsoft's WebView2 (already on Windows 11 and on up-to-date Windows 10).
 - **Linux.** 64-bit, with WebKitGTK 4.1 (the builds are made on Ubuntu 22.04, so use that or newer). Print and display profiles do not work on Linux.
 
-## New in this build (Beta 11, People mask and a draggable split)
+## New in this build (Beta 12, colour rules)
+
+- **New: Colour rules** at the top of the Colour grading panel (Develop). Choose a rule (opposites 180° apart, split opposites, neighbours, triangle, square or one colour), a base colour and how strong, and the shadow, midtone and highlight wheels are set to match in one step. Undo takes it back. Every wheel and slider still works by hand afterwards.
+
+## Before that (Beta 11, People mask and a draggable split)
 
 - **New: + People** (Masks panel). It finds the faces in the picture and outlines each whole person, not just the face, as one mask. The first time on a photo it takes about 45 seconds on an older laptop; after that it is quick. For an animal or anything else, use **+ Object** and click it.
 - **Before and after (Split):** drag the divider on the photo itself. The arrow keys move it too.
