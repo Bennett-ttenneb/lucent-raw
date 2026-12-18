@@ -48,7 +48,21 @@
 ## roxmltree (XML reader, used to read sidecar files)
 
 - Source: the `roxmltree` crate 0.20 from crates.io (https://github.com/RazrFalcon/roxmltree), added 2026-10-18 as a build dependency.
-- Licence: MIT or Apache-2.0 (at your choice), as stated in the crate. The licence text ships with the crate's source and has not been copied into `licences/` yet; do that before the app is distributed. It has no dependencies of its own. It is used with document type definitions switched off, so a sidecar cannot ask the reader to expand entities.
+- Licence: MIT or Apache-2.0 (at your choice), as stated in the crate. The licence text is in `licences/RUST-LICENSE-TEXTS.txt`. It has no dependencies of its own. It is used with document type definitions switched off, so a sidecar cannot ask the reader to expand entities.
+
+## Where the licence texts are (and that they ship with the program)
+
+Everything below is in the `licences` folder next to the program (the installer puts it there) and in this repository:
+
+- `RUST-LICENSE-TEXTS.txt`: the licence text of every Rust library in the build (made with `cargo metadata`; each distinct text once, with the libraries that carry it).
+- `NPM-LICENSE-TEXTS.txt`: the same for the web libraries in the interface (React, zustand, the Tauri web API, TanStack Virtual).
+- `LICENSE-Apache-2.0.txt`, `LICENSE-LGPL-2.1.txt` (the text that applies to rawler), `LENSFUN-CC-BY-SA-3.0.txt`, and the model licences `LICENSE-U2-Net.txt`, `LICENSE-YuNet.txt`, `LICENSE-MI-GAN.txt`, `LICENSE-Real-ESRGAN.txt`.
+- `MODEL-LICENCES.txt`: the other models (AI Denoise, depth, SAM 2.1, NIMA, face parsing) with their sources and licences.
+- Montserrat: `OFL-Montserrat.txt` beside the font files in the program.
+
+## Trademarks
+
+Adobe, Lightroom, Camera Raw and DNG are trademarks of Adobe Inc. Capture One is a trademark of Capture One A/S. Canon, Nikon, Sony and other camera and lens makers' names are their owners' trademarks. They are used only to say what files and presets Lucent Raw can read. Lucent Raw is not made by, affiliated with or endorsed by any of them.
 
 ## Libraries whose licences ask for more than a notice (read this before the app is shared or sold)
 

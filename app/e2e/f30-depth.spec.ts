@@ -23,6 +23,14 @@ test.describe('F30 depth masks and lens blur', () => {
     await masks.getByRole('button', { name: '+ People' }).click()
     await expect(masks).toContainText('People 1')
   })
+  test('AN1 + Animal makes a mask of the most prominent thing', async ({ page }) => {
+    await open(page)
+    await page.getByRole('gridcell').first().click()
+    await page.getByRole('tab', { name: 'Develop' }).click()
+    const masks = page.locator('section.panel[data-title="Masks"]')
+    await masks.getByRole('button', { name: '+ Animal' }).click()
+    await expect(masks).toContainText('Animal 1')
+  })
   test('OB1 + Object waits for a click on the picture, and the click makes a mask of the object there', async ({ page }) => {
     await open(page)
     await page.getByRole('gridcell').first().click()

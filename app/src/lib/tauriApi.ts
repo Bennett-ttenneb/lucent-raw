@@ -153,6 +153,7 @@ export const tauriApi: Api = {
   exportPreview: (id, settings) => call('export_preview', { id, settings }),
   enlargeInfo: (id, recipe) => call('enlarge_info', { id, recipe }),
   advisePhoto: (id, recipe) => call('advise_photo', { id, recipe }),
+  maskAnimal: (id, recipe) => call('mask_animal', { id, recipe }),
   maskPeople: (id, recipe) => call('mask_people', { id, recipe }),
   maskObject: (id, recipe, x, y) => call('mask_object', { id, recipe, x, y, notX: null, notY: null }),
   maskDepth: (id, recipe) => call('mask_depth', { id, recipe }),

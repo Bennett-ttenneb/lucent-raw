@@ -1152,6 +1152,8 @@ export interface Api {
   maskObject(id: number, recipe: Recipe, x: number, y: number): Promise<{ map: string; confidence: number }>
   /** Everyone in the picture as one outline (faces are found, then each whole person is drawn from its face). */
   maskPeople(id: number, recipe: Recipe): Promise<{ map: string; confidence: number }>
+  /** The most prominent thing in the picture (an animal, say) as one outline. */
+  maskAnimal(id: number, recipe: Recipe): Promise<{ map: string; confidence: number }>
   /** B BOT: looks at the photo as the recipe draws it and suggests changes (skin tone, light, colour). */
   advisePhoto(id: number, recipe: Recipe): Promise<Advice>
   /** About how big the photo is after its turn and crop. */

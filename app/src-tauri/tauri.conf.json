@@ -2,7 +2,7 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Lucent Raw",
   "mainBinaryName": "Lucent Raw",
-  "version": "0.1.0-beta12",
+  "version": "0.1.0-beta13",
   "identifier": "app.penumbra.dev",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -26,7 +26,7 @@
     }
   },
   "bundle": {
-    "resources": ["resources/sam/*"],
+    "resources": { "resources/sam/*": "resources/sam/", "../../licences/*": "licences/", "../../THIRD_PARTY.md": "licences/THIRD_PARTY.md", "resources/MODEL-LICENCES.txt": "licences/MODEL-LICENCES.txt" },
     "active": true,
     "targets": ["nsis"],
     "publisher": "Lucent Raw",

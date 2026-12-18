@@ -3128,6 +3128,24 @@ async fn mask_people(state: tauri::State<'_, AppState>, id: i64, recipe: Recipe)
     .map_err(|e| e.to_string())?
 }
 
+/// The most prominent thing in the picture, for the Animal mask: the subject model finds roughly where it is and the Segment Anything model outlines it.
+#[tauri::command]
+async fn mask_animal(state: tauri::State<'_, AppState>, id: i64, recipe: Recipe) -> Result<ObjectMap, String> {
+    let st = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = st.previews.lock().map_err(|_| "busy".to_string())?.clone();
+        let proxy = base_preview(&st, &dir, id)?.to_rgb8();
+        let framing = Recipe { geometry: recipe.geometry.clone(), crop: recipe.crop.clone(), ..Recipe::default() };
+        let shown = develop::render(&proxy, &framing);
+        let rough = subject::find_subject(&shown)?;
+        let seen = object::look(&shown, &format!("{id}|{}", crop_key(&framing)))?;
+        let (map, confidence) = object::pick_prominent(&seen, &rough)?;
+        Ok(ObjectMap { map: object::encode(&map)?, confidence })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct CullRow {
@@ -3724,6 +3742,7 @@ pub fn run() {
             warm_models,
             mask_object,
             mask_people,
+            mask_animal,
             advise_photo,
             enlarge_preview,
             photo_ids,

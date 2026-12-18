@@ -7,7 +7,11 @@ treenet-denoise-256.onnx  (AI Denoise)
   numbers instead of a variable size and 16-bit numbers (made with onnx-simplifier), so that the program's runtime can optimise it.
 
 u2netp.onnx (subject), face_detection_yunet_2023mar.onnx (faces), migan-512-generator.onnx (fill), realesr-general-x4v3.onnx (enlarge):
-  see models-pending/README.txt and the user guide.
+  U2-Net (u2netp), Apache-2.0; YuNet, MIT; MI-GAN, MIT; Real-ESRGAN, BSD-3-Clause. Their licence texts and sources are in the licences folder
+  (LICENSE-U2-Net.txt, LICENSE-YuNet.txt, LICENSE-MI-GAN.txt, LICENSE-Real-ESRGAN.txt) and in THIRD_PARTY.md.
+
+The Apache-2.0 models (u2netp, Depth Anything V2 Small, SAM 2.1, NIMA) are covered by the licence text in licences/LICENSE-Apache-2.0.txt. They were used as
+  published and changed only in how they are stored (fixed sizes, simplified graphs).
 
 MIT licence (for the RawForge model): Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
 associated documentation files, to deal in the software without restriction, including without limitation the rights to use, copy, modify,

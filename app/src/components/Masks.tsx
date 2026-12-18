@@ -602,6 +602,10 @@ export function MasksPanel() {
   const full = masks.length >= MAX_MASKS
   const selecting = useDevelop((s) => s.selecting)
   const objectTool = useDevelop((s) => s.objectTool)
+  // the strength for the next "Blur the background"; once there is one, the slider moves that blur instead
+  const [blurNext, setBlurNext] = useState(60)
+  const bgBlur = masks.find((m) => m.name.startsWith("Background") && m.shape.type === "subject" && m.adjust.blur > 0)
+  const blurDef = MASK_ADJUSTMENTS.find((d) => d.key === "blur")!
   return (
     <Panel title="Masks">
       <div className="row" role="group" aria-label="Add a mask">
@@ -620,7 +624,7 @@ export function MasksPanel() {
         <button type="button" className="btn sm" disabled={full || selecting} aria-busy={selecting} title="Find the main subject and mask everything else" onClick={() => void useDevelop.getState().addAutoMask('background')}>
           + Background
         </button>
-        <button type="button" className="btn sm" disabled={full || selecting} aria-busy={selecting} title="Find the main subject and blur everything else like a lens would; choose the strength and the shape of the blur below" onClick={() => void useDevelop.getState().addAutoMask('background', { blur: 60, blurShape: 1, blurGlow: 50 })}>
+        <button type="button" className="btn sm" disabled={full || selecting} aria-busy={selecting} title="Find the main subject and blur everything else like a lens would; choose the strength and the shape of the blur below" onClick={() => void useDevelop.getState().addAutoMask('background', { blur: Math.max(1, blurNext), blurShape: 1, blurGlow: 50 })}>
           Blur the background
         </button>
         <button type="button" className="btn sm" disabled={full || selecting} aria-busy={selecting} title="Measure how far away each part is and mask the near part" onClick={() => void useDevelop.getState().addAutoMask('near')}>
@@ -631,6 +635,9 @@ export function MasksPanel() {
         </button>
         <button type="button" className="btn sm" disabled={full || selecting} aria-busy={selecting} title="Find the people in the picture and mask each whole person, not just the face. For an animal, use + Object and click it. The first time on a photo it takes several seconds." onClick={() => void useDevelop.getState().addPeopleMask()}>
           + People
+        </button>
+        <button type="button" className="btn sm" disabled={full || selecting} aria-busy={selecting} title="Find the most prominent thing in the picture, such as an animal, and outline all of it. For several animals, or one that is not the main thing, use + Object and click it. The first time on a photo it takes several seconds." onClick={() => void useDevelop.getState().addAnimalMask()}>
+          + Animal
         </button>
         <button type="button" className="btn sm" disabled={full || selecting} aria-busy={selecting} title="Measure how far away each part is and mask the far part" onClick={() => void useDevelop.getState().addAutoMask('far')}>
           + Far
@@ -650,6 +657,34 @@ export function MasksPanel() {
           ))}
         </div>
       )}
+      {!hideAi && (
+        <SliderRow
+          id="sl-bg-blur"
+          label="Background blur"
+          value={bgBlur ? bgBlur.adjust.blur : blurNext}
+          min={0}
+          max={100}
+          step={1}
+          digits={0}
+          onLive={(v) => {
+            setBlurNext(v)
+            if (bgBlur) useDevelop.getState().live({ masks: withAdjust(useDevelop.getState().recipe, bgBlur.id, "blur", v) })
+          }}
+          onCommit={() => {
+            const now = bgBlur && maskById(useDevelop.getState().recipe, bgBlur.id)
+            if (now) void useDevelop.getState().commit(adjustStep(now, blurDef, maskById(useDevelop.getState().saved, now.id)))
+          }}
+          onReset={() => {
+            setBlurNext(60)
+            if (bgBlur) {
+              useDevelop.getState().live({ masks: withAdjust(useDevelop.getState().recipe, bgBlur.id, "blur", 60) })
+              const now = maskById(useDevelop.getState().recipe, bgBlur.id)
+              if (now) void useDevelop.getState().commit(adjustStep(now, blurDef, maskById(useDevelop.getState().saved, now.id)))
+            }
+          }}
+        />
+      )}
+      {!hideAi && <p className="hint">{bgBlur ? "Moves the blur of your background mask. The blur shape and glow are under that mask." : "Strength for Blur the background. After you use it, this slider moves that blur."}</p>}
       {objectTool && <p className="hint">Click the object you want on the picture.</p>}
       {selecting && (
         <p className="hint" role="status">

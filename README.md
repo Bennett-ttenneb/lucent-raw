@@ -47,3 +47,5 @@ Some model files are not in this repository, and the program will not compile wi
 ## Licence
 
 Copyright © 2026 BBotnics Industries. All rights reserved. The source is published to be read; no licence to reuse it is granted. Third-party parts keep their own licences.
+
+Adobe, Lightroom, Camera Raw and DNG are trademarks of Adobe Inc., and Capture One is a trademark of Capture One A/S. Camera and lens makers' names belong to their owners. They are used only to say which files and presets Lucent Raw can read. Lucent Raw is not made by, affiliated with or endorsed by any of them.

@@ -151,6 +151,40 @@ pub fn pick_people(seen: &Seen, faces: &[(f32, f32, f32, f32)], img_w: u32, img_
     Ok((all, sure / faces.len() as f32))
 }
 
+/// Where the most prominent thing is, from the subject model's map (a square grey picture, white where something stands out): its centre and
+/// a box round it (fractions of the picture), or nothing when nothing stands out.
+fn prominent(map: &GrayImage) -> Option<((f32, f32), [f32; 4])> {
+    let (w, h) = (map.width() as f32, map.height() as f32);
+    let (mut n, mut sx, mut sy) = (0f32, 0f32, 0f32);
+    let (mut x0, mut y0, mut x1, mut y1) = (w, h, 0f32, 0f32);
+    for (x, y, p) in map.enumerate_pixels() {
+        if p[0] > 127 {
+            let (fx, fy) = (x as f32, y as f32);
+            n += 1.0;
+            sx += fx;
+            sy += fy;
+            x0 = x0.min(fx);
+            y0 = y0.min(fy);
+            x1 = x1.max(fx + 1.0);
+            y1 = y1.max(fy + 1.0);
+        }
+    }
+    // a speck is not a subject: it must cover at least 1% of the picture
+    if n < 0.01 * w * h {
+        return None;
+    }
+    let pad = 0.03;
+    Some(((sx / n / w, sy / n / h), [(x0 / w - pad).max(0.0), (y0 / h - pad).max(0.0), (x1 / w + pad).min(1.0), (y1 / h + pad).min(1.0)]))
+}
+
+/// The most prominent thing in the picture (for an animal or anything else with no face to start from): the subject model says roughly where it
+/// is, and the Segment Anything model draws its outline from that box and a point at its middle.
+pub fn pick_prominent(seen: &Seen, subject_map: &GrayImage) -> Result<(GrayImage, f32), String> {
+    let ((cx, cy), b) = prominent(subject_map).ok_or("Nothing in this picture stands out enough to outline. Use + Object and click what you want.")?;
+    let s = SIDE as f32;
+    decode_prompt(seen, [(cx * s, cy * s, 1), (0.0, 0.0, -1)], [b[0] * s, b[1] * s, b[2] * s, b[3] * s])
+}
+
 /// The map as text to keep in a mask (the same form as the subject mask's).
 pub fn encode(map: &GrayImage) -> Result<String, String> {
     let mut bytes = Vec::new();
@@ -181,6 +215,17 @@ mod tests {
         // a face at the edge keeps everything inside
         let (p2, b2) = person_prompt(0.95, 0.9, 0.2, 0.2);
         assert!(p2.iter().all(|p| (0.0..=s).contains(&p.0) && (0.0..=s).contains(&p.1)) && b2.iter().all(|v| (0.0..=s).contains(v)));
+    }
+
+    #[test]
+    fn the_prominent_thing_is_found_from_the_subject_map_and_a_speck_or_blank_map_is_not_a_subject() {
+        let map = GrayImage::from_fn(100, 100, |x, y| Luma([if (20..60).contains(&x) && (30..70).contains(&y) { 255 } else { 0 }]));
+        let ((cx, cy), b) = prominent(&map).unwrap();
+        assert!((cx - 0.4).abs() < 0.02 && (cy - 0.5).abs() < 0.02, "{cx} {cy}");
+        assert!(b[0] < 0.2 && b[2] > 0.6 && b[1] < 0.3 && b[3] > 0.7 && b.iter().all(|v| (0.0..=1.0).contains(v)));
+        assert!(prominent(&GrayImage::new(100, 100)).is_none());
+        let speck = GrayImage::from_fn(100, 100, |x, y| Luma([if x < 5 && y < 5 { 255 } else { 0 }]));
+        assert!(prominent(&speck).is_none());
     }
 
     #[test]

@@ -20,7 +20,7 @@ These terms are an agreement between you and the maker of Lucent Raw ("we", "us"
 
 ## 4. What you may not do
 
-- Copy or distribute the program or your licence key to others, or make the licence check not work.
+- Sell the program, or pass it off as your own or under another name.
 - Remove or change the copyright and licence notices of the program or of the open-source parts it is built with.
 - Use the program to break the law or to infringe someone else's rights, for example by editing or publishing photos you have no right to use.
 
@@ -76,3 +76,7 @@ These terms are governed by the law of the Republic of South Africa, without tak
 Questions about these terms: **bbotnicsindustries@gmail.com**.
 
 *These terms describe how the program is licensed as built; they are not legal advice. Have them checked by a lawyer for your country before you sell the program.*
+
+## Trademarks
+
+Adobe, Lightroom, Camera Raw and DNG are trademarks of Adobe Inc., and Capture One is a trademark of Capture One A/S. Camera and lens makers' names belong to their owners. They are used only to say which files and presets Lucent Raw can read. Lucent Raw is not made by, affiliated with or endorsed by any of them.

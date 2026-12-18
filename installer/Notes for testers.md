@@ -38,7 +38,13 @@ Thank you for trying Lucent Raw. This is an early version (0.1). It is a RAW pho
 - **Windows.** Windows 10 or 11, 64-bit, with Microsoft's WebView2 (already on Windows 11 and on up-to-date Windows 10).
 - **Linux.** 64-bit, with WebKitGTK 4.1 (the builds are made on Ubuntu 22.04, so use that or newer). Print and display profiles do not work on Linux.
 
-## New in this build (Beta 12, colour rules)
+## New in this build (Beta 13, + Animal, a Background blur slider and licence notices)
+
+- **Licence notices now come with the program.** The installer puts a `licences` folder next to the program with the licence text of every library and AI model it uses, as the licences ask. Preferences > About already said it was there.
+- **New: Background blur slider** in the Masks panel. Set the strength before you press **Blur the background**; afterwards the same slider moves that blur. The blur shape and glow are still under the mask.
+- **New: + Animal** (Masks panel). It finds the most prominent thing in the picture, such as an animal, and outlines all of it. It does not know an animal from a person or an object: if the main subject is something else, it outlines that. For several animals, or one that is not the main thing, use **+ Object** and click it. Not yet tried on many real animal photos.
+
+## Before that (Beta 12, colour rules)
 
 - **New: Colour rules** at the top of the Colour grading panel (Develop). Choose a rule (opposites 180° apart, split opposites, neighbours, triangle, square or one colour), a base colour and how strong, and the shadow, midtone and highlight wheels are set to match in one step. Undo takes it back. Every wheel and slider still works by hand afterwards.
 

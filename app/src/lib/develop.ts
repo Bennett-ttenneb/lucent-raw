@@ -572,6 +572,9 @@ interface DevelopStore {
   addObjectMask(x: number, y: number): Promise<void>
   /** Everyone in the picture as one mask (a whole person, not just the face). */
   addPeopleMask(): Promise<void>
+  /** The most prominent thing as one mask (an animal, say), outlined by the Segment Anything model. */
+  addAnimalMask(): Promise<void>
+  addFoundMask(name: string, step: string, find: (id: number, recipe: Recipe) => Promise<{ map: string }>): Promise<void>
   /** Make a mask of the near or the far part of the picture, found by the depth model. */
   addDepthMask(kind: 'near' | 'far'): Promise<void>
   /** The subject model is at work. */
@@ -709,20 +712,26 @@ export const useDevelop = create<DevelopStore>((set, get) => ({
     }
   },
   async addPeopleMask() {
+    return get().addFoundMask('People', 'Add people', (id, r) => api().maskPeople(id, r))
+  },
+  async addAnimalMask() {
+    return get().addFoundMask('Animal', 'Add animal', (id, r) => api().maskAnimal(id, r))
+  },
+  async addFoundMask(name, step, find) {
     const { recipe, photoId } = get()
     if (photoId === null || get().loading || get().selecting) return
     if (recipe.masks.length >= MAX_MASKS) return set({ error: `A photo can have ${MAX_MASKS} masks at most.` })
     set({ selecting: true, error: null })
     try {
-      const { map } = await api().maskPeople(photoId, recipe)
+      const { map } = await find(photoId, recipe)
       if (get().photoId !== photoId) return
       const now = get().recipe
       if (now.masks.length >= MAX_MASKS) return
-      const n = now.masks.filter((m) => m.name.startsWith('People')).length + 1
-      const mask: Mask = { id: newMaskId(), name: `People ${n}`, visible: true, invert: false, shape: { type: 'subject', map }, parts: [], adjust: { ...NO_ADJUST } }
+      const n = now.masks.filter((m) => m.name.startsWith(name)).length + 1
+      const mask: Mask = { id: newMaskId(), name: `${name} ${n}`, visible: true, invert: false, shape: { type: 'subject', map }, parts: [], adjust: { ...NO_ADJUST } }
       set({ selectedMask: mask.id, selectedPart: null, picking: false, showMask: true, selectedSpot: null, spotTool: false, redEyeTool: false, selectedRedEye: null, portraitTool: false, selectedRegion: null, objectTool: false })
       get().live({ masks: [...now.masks, mask] })
-      await get().commit({ label: 'Add people', deltaText: null, valueText: mask.name })
+      await get().commit({ label: step, deltaText: null, valueText: mask.name })
     } catch (e) {
       set({ error: (e as Error).message })
     } finally {

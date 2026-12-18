@@ -878,6 +878,11 @@ export function createMockApi(seedCount = 96, opts: MockOptions = {}): Api {
       await tick(30)
       return { map: 'bW9jayBvYmplY3Q=', confidence: 0.9 }
     },
+    maskAnimal: async () => {
+      if (opts.failPreview) throw new Error('This photo has no preview yet.')
+      await tick(30)
+      return { map: 'bW9jayBhbmltYWw=', confidence: 0.9 }
+    },
     maskPeople: async () => {
       if (opts.failPreview) throw new Error('This photo has no preview yet.')
       await tick(30)

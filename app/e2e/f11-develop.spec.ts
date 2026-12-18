@@ -2483,6 +2483,19 @@ test.describe('F06 masks: select automatically', () => {
     await expect(page.getByRole('slider', { name: 'Highlight glow', exact: true })).toHaveCount(0)
   })
 
+  test('AM6 the Background blur slider sets the strength of the next blur, then moves the blur of the background mask', async ({ page }) => {
+    await openDevelop(page)
+    const bg = panel(page).getByRole('slider', { name: 'Background blur' })
+    await expect(bg).toHaveValue('60')
+    await bg.fill('30')
+    await panel(page).getByRole('button', { name: 'Blur the background', exact: true }).click()
+    await expect(page.getByRole('slider', { name: 'Lens blur', exact: true })).toHaveValue('30')
+    await bg.fill('80')
+    await bg.blur()
+    await expect(page.getByRole('slider', { name: 'Lens blur', exact: true })).toHaveValue('80')
+    await expect(history(page).getByRole('button', { name: /Background 1: Lens blur/ })).toHaveCount(1)
+  })
+
   test('AM3 Sky has a sensitivity slider that is saved with the mask', async ({ page }) => {
     await openDevelop(page)
     await auto(page, '+ Sky').click()
