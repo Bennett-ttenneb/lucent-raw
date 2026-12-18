@@ -15,6 +15,14 @@ test.describe('F30 depth masks and lens blur', () => {
     await page.locator('section.panel[data-title="Presets"]').getByRole('button', { name: 'Lens blur: strong' }).click()
     await expect(page.getByRole('button', { name: /Adaptive preset: Lens blur: strong/ })).toBeVisible()
   })
+  test('PE1 + People makes one mask of the people in the picture', async ({ page }) => {
+    await open(page)
+    await page.getByRole('gridcell').first().click()
+    await page.getByRole('tab', { name: 'Develop' }).click()
+    const masks = page.locator('section.panel[data-title="Masks"]')
+    await masks.getByRole('button', { name: '+ People' }).click()
+    await expect(masks).toContainText('People 1')
+  })
   test('OB1 + Object waits for a click on the picture, and the click makes a mask of the object there', async ({ page }) => {
     await open(page)
     await page.getByRole('gridcell').first().click()

@@ -1150,6 +1150,8 @@ export interface Api {
   warmModels(depth: boolean, subject: boolean): Promise<void>
   /** The object under the point (x, y) (fractions of the photo as the recipe crops it), found by the object model: a small grey picture kept as text. The first point on a photo takes several seconds. */
   maskObject(id: number, recipe: Recipe, x: number, y: number): Promise<{ map: string; confidence: number }>
+  /** Everyone in the picture as one outline (faces are found, then each whole person is drawn from its face). */
+  maskPeople(id: number, recipe: Recipe): Promise<{ map: string; confidence: number }>
   /** B BOT: looks at the photo as the recipe draws it and suggests changes (skin tone, light, colour). */
   advisePhoto(id: number, recipe: Recipe): Promise<Advice>
   /** About how big the photo is after its turn and crop. */

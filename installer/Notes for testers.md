@@ -38,7 +38,13 @@ Thank you for trying Lucent Raw. This is an early version (0.1). It is a RAW pho
 - **Windows.** Windows 10 or 11, 64-bit, with Microsoft's WebView2 (already on Windows 11 and on up-to-date Windows 10).
 - **Linux.** 64-bit, with WebKitGTK 4.1 (the builds are made on Ubuntu 22.04, so use that or newer). Print and display profiles do not work on Linux.
 
-## New in this build (Beta 10, safety and polish)
+## New in this build (Beta 11, People mask and a draggable split)
+
+- **New: + People** (Masks panel). It finds the faces in the picture and outlines each whole person, not just the face, as one mask. The first time on a photo it takes about 45 seconds on an older laptop; after that it is quick. For an animal or anything else, use **+ Object** and click it.
+- **Before and after (Split):** drag the divider on the photo itself. The arrow keys move it too.
+- **Subject and Background masks keep more detail** (the selection is stored at 320 pixels instead of 128), so edges are less blocky. Older edits still open.
+
+## Before that (Beta 10, safety and polish)
 
 - **Safer imports.** A catalog from someone else can no longer bring in photos whose names point outside their folder, or files that are not pictures. Those are skipped and counted.
 - **Safer updates.** The downloaded installer is checked again just before it runs.

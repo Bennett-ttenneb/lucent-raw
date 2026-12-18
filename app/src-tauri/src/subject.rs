@@ -13,10 +13,12 @@ use tract_onnx::prelude::*;
 pub const MODEL: &[u8] = include_bytes!("../resources/u2netp.onnx");
 
 const IN: usize = 320;
-/// The side of the grey picture that is kept in the mask.
+/// The side of the grey picture that is kept in the mask for depth and the like.
 pub const KEPT: u32 = 128;
+/// The side of the subject map: as big as the model's own answer, so nothing it found is thrown away.
+pub const SUBJECT_KEPT: u32 = IN as u32;
 /// The longest the kept text may be, so a damaged or hostile recipe cannot make a render slow.
-pub const MAX_TEXT: usize = 120_000;
+pub const MAX_TEXT: usize = 200_000;
 
 type Model = TypedRunnableModel;
 
@@ -65,7 +67,7 @@ pub fn find_subject(img: &RgbImage) -> Result<GrayImage, String> {
     let (lo, hi) = vals.iter().fold((f32::MAX, f32::MIN), |(a, b), v| (a.min(*v), b.max(*v)));
     let span = (hi - lo).max(1e-6);
     let full = GrayImage::from_fn(IN as u32, IN as u32, |x, y| Luma([(((vals[y as usize * IN + x as usize] - lo) / span).clamp(0.0, 1.0) * 255.0).round() as u8]));
-    Ok(image::imageops::resize(&full, KEPT, KEPT, image::imageops::FilterType::Triangle))
+    Ok(full)
 }
 
 /// The grey picture as text to keep in a mask.
@@ -146,7 +148,7 @@ mod tests {
             }
         });
         let map = find_subject(&img).unwrap();
-        assert_eq!(map.dimensions(), (KEPT, KEPT));
+        assert_eq!(map.dimensions(), (SUBJECT_KEPT, SUBJECT_KEPT));
         let centre = sample(&map, 0.5, 0.5);
         let corner = (sample(&map, 0.04, 0.04) + sample(&map, 0.96, 0.04) + sample(&map, 0.04, 0.96) + sample(&map, 0.96, 0.96)) / 4.0;
         assert!(centre > corner + 0.3, "the disc ({centre}) is not picked out from the background ({corner})");

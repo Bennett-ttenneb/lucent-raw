@@ -3107,6 +3107,27 @@ async fn mask_object(state: tauri::State<'_, AppState>, id: i64, recipe: Recipe,
     .map_err(|e| e.to_string())?
 }
 
+/// Everyone in the picture, for the People mask: faces are found first, then the Segment Anything model outlines each whole person from its face.
+#[tauri::command]
+async fn mask_people(state: tauri::State<'_, AppState>, id: i64, recipe: Recipe) -> Result<ObjectMap, String> {
+    let st = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = st.previews.lock().map_err(|_| "busy".to_string())?.clone();
+        let proxy = base_preview(&st, &dir, id)?.to_rgb8();
+        let framing = Recipe { geometry: recipe.geometry.clone(), crop: recipe.crop.clone(), ..Recipe::default() };
+        let shown = develop::render(&proxy, &framing);
+        let faces: Vec<(f32, f32, f32, f32)> = faces::detect(&shown)?.iter().map(|f| (f.x, f.y, f.w, f.h)).collect();
+        if faces.is_empty() {
+            return Err("No people were found in this picture. For an animal or anything else, use + Object and click it.".into());
+        }
+        let seen = object::look(&shown, &format!("{id}|{}", crop_key(&framing)))?;
+        let (map, confidence) = object::pick_people(&seen, &faces, shown.width(), shown.height())?;
+        Ok(ObjectMap { map: object::encode(&map)?, confidence })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct CullRow {
@@ -3702,6 +3723,7 @@ pub fn run() {
             mask_depth,
             warm_models,
             mask_object,
+            mask_people,
             advise_photo,
             enlarge_preview,
             photo_ids,

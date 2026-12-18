@@ -837,6 +837,65 @@ export function DevelopLeft({ retouch = false }: { retouch?: boolean }) {
   )
 }
 
+/** Before and after in one picture: the original shows left of a divider that is dragged (or moved with the arrow keys) on the photo itself. */
+function SplitView({ after, before, alt, at, setAt }: { after: string; before: string; alt: string; at: number; setAt: (n: number) => void }) {
+  const img = useRef<HTMLImageElement>(null)
+  const [box, setBox] = useState({ left: 0, top: 0, width: 0, height: 0 })
+  useEffect(() => {
+    const el = img.current
+    if (!el) return
+    const measure = () => setBox({ left: el.offsetLeft, top: el.offsetTop, width: el.offsetWidth, height: el.offsetHeight })
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [after])
+  const move = (e: React.PointerEvent<HTMLDivElement>) => {
+    const r = img.current?.getBoundingClientRect()
+    if (r && r.width > 0) setAt(Math.min(98, Math.max(2, ((e.clientX - r.left) / r.width) * 100)))
+  }
+  return (
+    <div className="cmp-split">
+      <img ref={img} className="loupe-img dev-img" src={after} alt={alt} draggable={false} />
+      <img className="loupe-img cmp-before" src={before} alt=", before" draggable={false} style={{ clipPath: `inset(0 ${100 - at}% 0 0)` }} />
+      <span className="badge-before cmp-b" aria-hidden>
+        Before
+      </span>
+      <span className="badge-before cmp-a" aria-hidden>
+        After
+      </span>
+      <div
+        className="cmp-handle"
+        role="slider"
+        tabIndex={0}
+        aria-label="Split position"
+        aria-orientation="horizontal"
+        aria-valuemin={2}
+        aria-valuemax={98}
+        aria-valuenow={Math.round(at)}
+        title="Drag to compare. Arrow keys also move it."
+        style={{ left: box.left + (box.width * at) / 100, top: box.top, height: box.height }}
+        onPointerDown={(e) => {
+          e.stopPropagation()
+          e.currentTarget.setPointerCapture(e.pointerId)
+          move(e)
+        }}
+        onPointerMove={(e) => e.currentTarget.hasPointerCapture(e.pointerId) && move(e)}
+        onPointerUp={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          const d = e.key === "ArrowLeft" ? -2 : e.key === "ArrowRight" ? 2 : 0
+          if (d) {
+            e.preventDefault()
+            setAt(Math.min(98, Math.max(2, at + d)))
+          }
+        }}
+      >
+        <span className="cmp-knob" aria-hidden />
+      </div>
+    </div>
+  )
+}
+
 export function DevelopStage({ onImage }: { onImage: (img: HTMLImageElement | null) => void }) {
   const photo = useStore((s) => s.photoAt(s.active))
   const { photoId, recipe, saved, showOriginal, version, loading, error, clipboard, zoom, hover, selectedMask, showMask, painting, selectedSpot, spotTool, picking, cropEdit, selectedRedEye, redEyeTool, portraitTool, selectedRegion, undoStack, redoStack, clipping, spotView } = useDevelop()
@@ -1026,17 +1085,7 @@ export function DevelopStage({ onImage }: { onImage: (img: HTMLImageElement | nu
     )
   } else if (shown && comparing && before && compareView === 'split') {
     picture = (
-      <div className="cmp-split">
-        <img className="loupe-img dev-img" src={shown.url} alt={alt} draggable={false} />
-        <img className="loupe-img cmp-before" src={before.url} alt={`, before`} draggable={false} style={{ clipPath: `inset(0 ${100 - splitAt}% 0 0)` }} />
-        <span className="badge-before cmp-b" aria-hidden>
-          Before
-        </span>
-        <span className="badge-before cmp-a" aria-hidden>
-          After
-        </span>
-        <input type="range" className="cmp-slider" min={2} max={98} value={splitAt} aria-label="Split position" onChange={(e) => setSplitAt(Number(e.target.value))} onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()} />
-      </div>
+      <SplitView after={shown.url} before={before.url} alt={alt} at={splitAt} setAt={setSplitAt} />
     )
   } else if (shown) {
     picture = <img className="loupe-img dev-img" src={shown.url} alt={alt} draggable={false} />

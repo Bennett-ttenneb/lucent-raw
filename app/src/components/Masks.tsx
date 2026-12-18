@@ -629,6 +629,9 @@ export function MasksPanel() {
         <button type="button" className="btn sm" disabled={full || selecting} aria-pressed={objectTool} title="Click an object in the picture to mask it. The first time on a photo it takes several seconds." onClick={() => useDevelop.getState().setObjectTool(!objectTool)}>
           + Object
         </button>
+        <button type="button" className="btn sm" disabled={full || selecting} aria-busy={selecting} title="Find the people in the picture and mask each whole person, not just the face. For an animal, use + Object and click it. The first time on a photo it takes several seconds." onClick={() => void useDevelop.getState().addPeopleMask()}>
+          + People
+        </button>
         <button type="button" className="btn sm" disabled={full || selecting} aria-busy={selecting} title="Measure how far away each part is and mask the far part" onClick={() => void useDevelop.getState().addAutoMask('far')}>
           + Far
         </button>

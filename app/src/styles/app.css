@@ -623,7 +623,10 @@ html[data-lights="dim"] .app, html[data-lights="dim"] .main, html[data-lights="d
 .cmp-split>img{grid-area:1/1;max-width:100%;max-height:100%;object-fit:contain}
 .cmp-line,.cmp-slider{position:absolute}
 .cmp-line{top:0;bottom:0;width:2px;background:var(--color-accent);pointer-events:none}
-.cmp-slider{left:10%;right:10%;bottom:8px;width:80%;opacity:.85}
+.cmp-handle{position:absolute;width:24px;margin-left:-12px;cursor:ew-resize;touch-action:none;display:flex;justify-content:center}
+.cmp-handle::before{content:"";width:2px;height:100%;background:var(--color-accent)}
+.cmp-handle:focus-visible{outline:2px solid var(--color-accent);outline-offset:2px}
+.cmp-knob{position:absolute;top:50%;width:22px;height:22px;margin-top:-11px;border-radius:50%;background:var(--color-accent);box-shadow:0 0 0 2px var(--color-chrome)}
 .cmp-b{left:12px;top:10px}
 .cmp-a{right:12px;top:10px;left:auto}
 

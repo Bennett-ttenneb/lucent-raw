@@ -92,11 +92,17 @@ pub fn pick(seen: &Seen, x: f32, y: f32, not: Option<(f32, f32)>) -> Result<(Gra
         Some((a, b)) => (a.clamp(0.0, 1.0) * SIDE as f32, b.clamp(0.0, 1.0) * SIDE as f32, 0i64),
         None => (0.0, 0.0, -1i64),
     };
-    let points = Tensor::from_shape(&[1, 1, 2, 2], &[px, py, nx, ny]).map_err(|e| e.to_string())?;
-    let labels = Tensor::from_shape(&[1, 1, 2], &[1i64, nl]).map_err(|e| e.to_string())?;
     // the graph always takes a box: a loose one round the point (it keeps the answer to what is near the point; a bigger thing is cut off at its edge)
     let reach = 0.3 * SIDE as f32;
-    let boxes = Tensor::from_shape(&[1, 1, 4], &[(px - reach).max(0.0), (py - reach).max(0.0), (px + reach).min(SIDE as f32), (py + reach).min(SIDE as f32)]).map_err(|e| e.to_string())?;
+    let bx = [(px - reach).max(0.0), (py - reach).max(0.0), (px + reach).min(SIDE as f32), (py + reach).min(SIDE as f32)];
+    decode_prompt(seen, [(px, py, 1), (nx, ny, nl)], bx)
+}
+
+/// Run the decoder for two points `(x, y, label)` and a box, all in model pixels (0 to SIDE).
+fn decode_prompt(seen: &Seen, pts: [(f32, f32, i64); 2], bx: [f32; 4]) -> Result<(GrayImage, f32), String> {
+    let points = Tensor::from_shape(&[1, 1, 2, 2], &[pts[0].0, pts[0].1, pts[1].0, pts[1].1]).map_err(|e| e.to_string())?;
+    let labels = Tensor::from_shape(&[1, 1, 2], &[pts[0].2, pts[1].2]).map_err(|e| e.to_string())?;
+    let boxes = Tensor::from_shape(&[1, 1, 4], &bx).map_err(|e| e.to_string())?;
     let inputs: TVec<TValue> = tvec!(points.into(), labels.into(), boxes.into(), seen.parts[0].clone().into_tvalue(), seen.parts[1].clone().into_tvalue(), seen.parts[2].clone().into_tvalue());
     let out = decoder()?.run(inputs).map_err(|e| format!("Finding the object stopped: {e}"))?;
     let scores = out[0].to_plain_array_view::<f32>().map_err(|e| e.to_string())?;
@@ -114,6 +120,35 @@ pub fn pick(seen: &Seen, x: f32, y: f32, not: Option<(f32, f32)>) -> Result<(Gra
         Luma([((1.0 / (1.0 + (-logit * 1.2).exp())) * 255.0).round() as u8])
     });
     Ok((map, sc[best].clamp(0.0, 1.0)))
+}
+
+/// Where to point the decoder for the person under a face (face box `(x, y, w, h)` in fractions of the picture): one point on
+/// the face, one on the chest below it, and a box as wide as shoulders and arms and from above the head to the bottom of the picture.
+/// Returned in model pixels.
+fn person_prompt(x: f32, y: f32, w: f32, h: f32) -> ([(f32, f32, i64); 2], [f32; 4]) {
+    let s = SIDE as f32;
+    let c = |v: f32| v.clamp(0.0, 1.0) * s;
+    let (cx, cy) = (x + w / 2.0, y + h / 2.0);
+    ([(c(cx), c(cy), 1), (c(cx), c(y + h + h * 1.2), 1)], [c(x - 1.6 * w), c(y - 0.6 * h), c(x + w + 1.6 * w), s])
+}
+
+/// The people in the picture, one outline for the lot: each face is a hint (`faces` are boxes in pixels of an `img_w` x `img_h`
+/// picture) and the model draws the whole person from it. Returns the map and how sure the model was, on average.
+pub fn pick_people(seen: &Seen, faces: &[(f32, f32, f32, f32)], img_w: u32, img_h: u32) -> Result<(GrayImage, f32), String> {
+    if faces.is_empty() {
+        return Err("No people were found in this picture.".into());
+    }
+    let mut all = GrayImage::new(256, 256);
+    let mut sure = 0.0;
+    for &(x, y, w, h) in faces {
+        let (pts, bx) = person_prompt(x / img_w as f32, y / img_h as f32, w / img_w as f32, h / img_h as f32);
+        let (m, c) = decode_prompt(seen, pts, bx)?;
+        sure += c;
+        for (a, b) in all.pixels_mut().zip(m.pixels()) {
+            a[0] = a[0].max(b[0]);
+        }
+    }
+    Ok((all, sure / faces.len() as f32))
 }
 
 /// The map as text to keep in a mask (the same form as the subject mask's).
@@ -134,6 +169,18 @@ mod tests {
             let d = (((x as f32 - 90.0).powi(2) + (y as f32 - 110.0).powi(2)) as f32).sqrt();
             if d < 55.0 { Rgb([235, 190, 60]) } else { Rgb([40 + (x / 8) as u8, 70, 90 + (y / 6) as u8]) }
         })
+    }
+
+    #[test]
+    fn the_person_prompt_points_at_the_face_and_chest_and_boxes_the_body_inside_the_picture() {
+        let (pts, bx) = person_prompt(0.4, 0.2, 0.1, 0.12);
+        let s = SIDE as f32;
+        assert!(pts[0].0 > 0.44 * s && pts[0].0 < 0.46 * s && pts[1].1 > pts[0].1, "the second point is below the face");
+        assert!(pts[0].2 == 1 && pts[1].2 == 1);
+        assert!(bx[0] < 0.4 * s && bx[2] > 0.5 * s && bx[3] == s && bx.iter().all(|v| (0.0..=s).contains(v)));
+        // a face at the edge keeps everything inside
+        let (p2, b2) = person_prompt(0.95, 0.9, 0.2, 0.2);
+        assert!(p2.iter().all(|p| (0.0..=s).contains(&p.0) && (0.0..=s).contains(&p.1)) && b2.iter().all(|v| (0.0..=s).contains(v)));
     }
 
     #[test]
