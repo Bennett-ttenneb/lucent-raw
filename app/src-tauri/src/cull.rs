@@ -11,13 +11,13 @@ use std::collections::HashMap;
 pub const MEASURE_EDGE: u32 = 1024;
 const TILE: usize = 32;
 /// Photos whose sharpest part is below this are called soft (a clearly focused photo is well above 100 at this size).
-pub const SOFT_BELOW: f32 = 20.0;
+pub const SOFT_BELOW: f32 = 55.0; // tried on 160 real RAW photos: 16 and 50 were soft at 100%, 63 and up were sharp enough
 /// Two photos look alike if their fingerprints differ in at most this many of 64 places...
 const SIMILAR: u32 = 10;
 /// ... and at most this many if one of them has no capture time to confirm it.
 const SIMILAR_NO_TIME: u32 = 4;
 /// ... and were taken within this many seconds of each other.
-const BURST_SECONDS: i64 = 60;
+const BURST_SECONDS: i64 = 15; // a minute joined different people standing at the same lectern
 /// How many neighbours in time order each photo is compared with.
 const NEIGHBOURS: usize = 8;
 
@@ -125,7 +125,8 @@ pub fn is_soft(m: &Metrics) -> bool {
 
 /// Why the exposure is bad, in words, or nothing.
 pub fn exposure_problem(m: &Metrics) -> Option<&'static str> {
-    if m.blown > 0.10 || m.median > 215.0 {
+    // a third of the picture white is a lost sky or a blown garment; a choir in white dresses (10 to 25%) is a normal exposure
+    if m.blown > 0.30 || m.median > 215.0 {
         Some("too bright")
     } else if m.median < 35.0 && m.crushed > 0.4 {
         Some("too dark")
@@ -136,7 +137,7 @@ pub fn exposure_problem(m: &Metrics) -> Option<&'static str> {
 
 /// How good a photo is for choosing the best of a group: sharper is better, clipping is worse.
 pub fn quality(m: &Metrics) -> f32 {
-    (1.0 + m.sharpness).ln() - 5.0 * m.blown - 2.0 * m.crushed + if m.look > 0.0 { 0.4 * (m.look - 5.0) } else { 0.0 }
+    (1.0 + m.sharpness).ln() - 5.0 * (m.blown - 0.2).max(0.0) - 2.0 * m.crushed + if m.look > 0.0 { 0.4 * (m.look - 5.0) } else { 0.0 }
 }
 
 pub struct Item {
@@ -283,6 +284,25 @@ mod tests {
     }
 
     #[test]
+    fn a_picture_with_a_lot_of_white_clothing_is_not_too_bright_but_a_mostly_white_one_is() {
+        // 18% of the frame pure white (white dresses in a well-exposed picture)
+        let mut dresses = crisp(400, 300, 90);
+        for y in 0..300 {
+            for x in 0..72 {
+                dresses.put_pixel(x, y, Rgb([255, 255, 255]));
+            }
+        }
+        assert_eq!(exposure_problem(&measure(&dresses)), None, "{}", measure(&dresses).blown);
+        let mut washed = crisp(400, 300, 90);
+        for y in 0..300 {
+            for x in 0..200 {
+                washed.put_pixel(x, y, Rgb([255, 255, 255]));
+            }
+        }
+        assert_eq!(exposure_problem(&measure(&washed)), Some("too bright"));
+    }
+
+    #[test]
     fn the_fingerprint_is_the_same_for_the_same_look_at_another_size_and_different_for_another_picture() {
         let a = RgbImage::from_fn(300, 200, |x, y| Rgb([(x * 255 / 300) as u8, (y * 255 / 200) as u8, 90]));
         let bigger = image::imageops::resize(&a, 600, 400, FilterType::Triangle);
@@ -330,6 +350,14 @@ mod tests {
         assert_eq!(g.len(), 1);
         assert_eq!(g[0].ids, [1, 2]);
         assert!(group(&[]).is_empty() && group(&[item(1, None, &scene)]).is_empty());
+    }
+
+    #[test]
+    fn alike_frames_twenty_seconds_apart_are_separate_moments_not_one_burst() {
+        let scene = crisp(400, 300, 80);
+        let t = parse_taken("2026-05-10T10:00:00").unwrap();
+        assert_eq!(group(&[item(1, Some(t), &scene), item(2, Some(t + 5), &scene)]).len(), 1, "five seconds apart is a burst");
+        assert!(group(&[item(1, Some(t), &scene), item(2, Some(t + 20), &scene)]).is_empty(), "twenty seconds apart is not");
     }
 
     #[test]
