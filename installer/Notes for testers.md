@@ -38,7 +38,12 @@ Thank you for trying Lucent Raw. This is an early version (0.1). It is a RAW pho
 - **Windows.** Windows 10 or 11, 64-bit, with Microsoft's WebView2 (already on Windows 11 and on up-to-date Windows 10).
 - **Linux.** 64-bit, with WebKitGTK 4.1 (the builds are made on Ubuntu 22.04, so use that or newer). Print and display profiles do not work on Linux.
 
-## New in this build (Beta 13)
+## New in this build (Beta 14)
+
+- **Culling is more accurate.** Checked on 160 real photos of one shoot. "Too bright" no longer flags well-exposed white clothing (it now needs about a third of the picture blown out, or a very bright overall picture). "Soft" is stricter, so photos that look soft at 100% are flagged. Near-duplicate groups are limited to frames within 15 seconds of each other, so two different people at the same spot are no longer lumped together. The "best of group" pick no longer marks down white clothing.
+- Checked on one shoot only, so the numbers may need adjusting for other kinds of photos. The program still cannot tell the same person from a different person against the same background; only the time window helps.
+
+## Before that (Beta 13)
 
 - **Right-click menus.** Right-clicking a photo (in the grid, the filmstrip, the big picture or Develop) now shows photo actions: Pick, Reject, ratings, colour labels, Quick Collection, copy and paste settings, rotate, virtual copy, Export, Open in an external editor and Remove from catalog. A text box gets Cut, Copy, Paste and Select all. The browser's own menu (Back, Refresh, Save as, Print) no longer appears anywhere.
 - **Catalogs: remove and delete, several at once.** Tick catalogs (or Select all), or right-click one, to take them off the list or delete them. Delete moves the catalog's own files (database, previews, backups) to the Recycle Bin after you confirm. Your photos are never touched, and the open catalog cannot be removed.
