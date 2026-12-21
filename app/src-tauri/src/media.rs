@@ -153,20 +153,35 @@ fn fit(img: &DynamicImage, edge: u32, filter: FilterType) -> DynamicImage {
     }
 }
 
+/// Write a file under a temporary name and move it into place when whole, so nothing reading `out` (a cull scan while
+/// previews are still being built) ever sees half a picture.
+fn write_whole(out: &Path, write: impl FnOnce(File) -> Result<(), String>) -> Result<(), String> {
+    // a name of its own for every write: two threads making the same preview must not share (and cut short) one file
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let part = out.with_extension(format!("jpg.{}.part", NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+    let result = File::create(&part).map_err(|e| e.to_string()).and_then(write).and_then(|_| std::fs::rename(&part, out).map_err(|e| e.to_string()));
+    if result.is_err() {
+        let _ = std::fs::remove_file(&part);
+    }
+    result
+}
+
 pub fn save_jpeg(img: &DynamicImage, out: &Path, quality: u8) -> Result<(), String> {
     let rgb = img.to_rgb8();
-    let file = File::create(out).map_err(|e| e.to_string())?;
-    let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(std::io::BufWriter::new(file), quality);
-    enc.encode_image(&rgb).map_err(|e| e.to_string())
+    write_whole(out, |file| {
+        let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(std::io::BufWriter::new(file), quality);
+        enc.encode_image(&rgb).map_err(|e| e.to_string())
+    })
 }
 
 /// Save a JPEG that carries its colour profile.
 pub fn save_jpeg_tagged(rgb: &image::RgbImage, out: &Path, quality: u8, icc: Vec<u8>) -> Result<(), String> {
     use image::ImageEncoder;
-    let file = File::create(out).map_err(|e| e.to_string())?;
-    let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(std::io::BufWriter::new(file), quality);
-    enc.set_icc_profile(icc).map_err(|e| e.to_string())?;
-    enc.encode_image(rgb).map_err(|e| e.to_string())
+    write_whole(out, |file| {
+        let mut enc = image::codecs::jpeg::JpegEncoder::new_with_quality(std::io::BufWriter::new(file), quality);
+        enc.set_icc_profile(icc).map_err(|e| e.to_string())?;
+        enc.encode_image(rgb).map_err(|e| e.to_string())
+    })
 }
 
 /// A small JPEG of a photo that is not in the catalog yet, for choosing what to import. Uses the camera's own
@@ -608,6 +623,49 @@ mod colour_tests {
             }
         }
         println!("{} files, {} that cannot be read", files.len(), bad);
+    }
+
+    #[test]
+    fn a_saved_jpeg_is_whole_when_it_appears_and_leaves_no_temporary_file_behind() {
+        let dir = std::env::temp_dir().join(format!("lr-save-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let out = dir.join("1_standard.jpg");
+        save_jpeg(&DynamicImage::ImageRgb8(image::RgbImage::from_pixel(64, 48, image::Rgb([9, 99, 199]))), &out, 88).unwrap();
+        assert_eq!(image::open(&out).unwrap().width(), 64);
+        let names: Vec<_> = std::fs::read_dir(&dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        assert_eq!(names, vec!["1_standard.jpg".to_string()]);
+        // a failed save (the folder is missing) leaves nothing and reports it
+        assert!(save_jpeg(&DynamicImage::ImageRgb8(image::RgbImage::new(8, 8)), &dir.join("nope").join("x.jpg"), 88).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_preview_made_by_several_threads_at_once_is_never_seen_half_written() {
+        let dir = std::env::temp_dir().join(format!("lr-race-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let out = dir.join("7_standard.jpg");
+        let img = DynamicImage::ImageRgb8(image::RgbImage::from_fn(900, 600, |x, y| image::Rgb([(x * 7 + y * 3) as u8, (x ^ y) as u8, (x * y) as u8])));
+        save_jpeg(&img, &out, 88).unwrap();
+        let stop = std::sync::atomic::AtomicBool::new(false);
+        std::thread::scope(|s| {
+            let writers: Vec<_> = (0..4).map(|_| s.spawn(|| (0..25).for_each(|_| { let _ = save_jpeg(&img, &out, 88); }))).collect();
+            let reader = s.spawn(|| {
+                let mut seen = 0;
+                while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                    if let Ok(read) = image::open(&out) {
+                        // a cut-short file would decode mostly flat; the whole one has detail all the way down
+                        let bottom = read.to_luma8().rows().last().unwrap().map(|p| p[0] as u32).collect::<std::collections::HashSet<_>>().len();
+                        assert!(bottom > 20, "half a picture was read");
+                        seen += 1;
+                    }
+                }
+                seen
+            });
+            for w in writers { w.join().unwrap(); }
+            stop.store(true, std::sync::atomic::Ordering::Relaxed);
+            assert!(reader.join().unwrap() > 0);
+        });
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -128,7 +128,8 @@ pub fn exposure_problem(m: &Metrics) -> Option<&'static str> {
     // a third of the picture white is a lost sky or a blown garment; a choir in white dresses (10 to 25%) is a normal exposure
     if m.blown > 0.30 || m.median > 215.0 {
         Some("too bright")
-    } else if m.median < 35.0 && m.crushed > 0.4 {
+    } else if m.median < 20.0 || (m.median < 35.0 && m.crushed > 0.4) {
+        // under 20 is a stage in the dark, not a mood: on 414 real photos every frame below it was clearly underexposed
         Some("too dark")
     } else {
         None
@@ -281,6 +282,9 @@ mod tests {
         // a dark but not crushed scene (a night street with lights) is not flagged
         let night = RgbImage::from_fn(300, 200, |x, _| Rgb([if x % 5 == 0 { 200 } else { 20 }; 3]));
         assert_eq!(exposure_problem(&measure(&night)), None);
+        // dim without being crushed (every pixel about 10) is still too dark; about 30 is not
+        assert_eq!(exposure_problem(&measure(&RgbImage::from_pixel(300, 200, Rgb([10, 10, 10])))), Some("too dark"));
+        assert_eq!(exposure_problem(&measure(&RgbImage::from_pixel(300, 200, Rgb([30, 30, 30])))), None);
     }
 
     #[test]
@@ -384,7 +388,7 @@ mod tests {
         let Ok(dir) = std::env::var("PENUMBRA_PHOTOS") else { return };
         let mut files: Vec<_> = std::fs::read_dir(dir).unwrap().filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| matches!(p.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).as_deref(), Some("jpg" | "jpeg" | "png"))).collect();
         files.sort();
-        for f in files.iter().take(40) {
+        for f in files.iter().take(2000) {
             if let Ok(img) = image::open(f) {
                 let m = measure(&img.to_rgb8());
                 println!("{:<40} sharp {:7.1} soft {:5} blown {:.3} crushed {:.3} median {:3.0} {:?}", f.file_name().unwrap().to_string_lossy(), m.sharpness, is_soft(&m), m.blown, m.crushed, m.median, exposure_problem(&m));

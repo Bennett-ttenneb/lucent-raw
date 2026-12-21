@@ -3242,7 +3242,7 @@ fn cull_report(st: &AppState, ids: &[i64], progress: &(dyn Fn(usize, usize) + Sy
     let stamp_of = |id: i64| -> Option<String> {
         let m = std::fs::metadata(media::preview_path(&dir, id, "standard")).ok()?;
         let t = m.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis();
-        Some(format!("{t}-{}", m.len()))
+        Some(format!("v2-{t}-{}", m.len())) // v2: Beta 14 could keep a measure taken from a half-written preview
     };
     let cached = st.with(|c| c.cull_cache_get(ids)).unwrap_or_default();
     let fresh: std::sync::Mutex<Vec<(i64, String, cull::Metrics)>> = std::sync::Mutex::new(vec![]);
