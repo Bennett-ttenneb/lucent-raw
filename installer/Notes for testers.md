@@ -38,7 +38,13 @@ Thank you for trying Lucent Raw. This is an early version (0.1). It is a RAW pho
 - **Windows.** Windows 10 or 11, 64-bit, with Microsoft's WebView2 (already on Windows 11 and on up-to-date Windows 10).
 - **Linux.** 64-bit, with WebKitGTK 4.1 (the builds are made on Ubuntu 22.04, so use that or newer). Print and display profiles do not work on Linux.
 
-## New in this build (Beta 14)
+## New in this build (Beta 15)
+
+- **Fixed: Relight still drew a pale or dark outline round the subject** (Beta 13 only half fixed it). A light, especially a darkening one, no longer leaves a halo round hair and shoulders. Checked on four real portraits against a plain wall; hair against a busy background has not been checked. The Relief slider now gives a gentler shape to faces than before.
+- **Fixed: Cull could call a sharp photo soft** when you ran it right after importing. Previews still being made could be read half-finished. Previews are now written in one piece, and earlier cull results are measured again once.
+- **Cull now says "too dark"** for very dark frames (a stage in the dark) instead of calling them soft.
+
+## Before that (Beta 14)
 
 - **Culling is more accurate.** Checked on 160 real photos of one shoot. "Too bright" no longer flags well-exposed white clothing (it now needs about a third of the picture blown out, or a very bright overall picture). "Soft" is stricter, so photos that look soft at 100% are flagged. Near-duplicate groups are limited to frames within 15 seconds of each other, so two different people at the same spot are no longer lumped together. The "best of group" pick no longer marks down white clothing.
 - Checked on one shoot only, so the numbers may need adjusting for other kinds of photos. The program still cannot tell the same person from a different person against the same background; only the time window helps.
