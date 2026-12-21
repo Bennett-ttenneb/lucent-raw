@@ -616,6 +616,27 @@ function recordMarks(label: string, ids: number[], before: Record<number, unknow
   libRedo.length = 0
 }
 
+/**
+ * Cull's one-click tidy-up: reject some photos and pick others in one go, as ONE step for Ctrl+Z (each photo goes back to the flag it had).
+ * `before` holds the flag every photo in either list has now.
+ */
+export async function cullTidy(reject: number[], pick: number[], before: Record<number, Flag>) {
+  const apply = async (assign: [number[], Flag][]) => {
+    for (const [ids, v] of assign) {
+      if (!ids.length) continue
+      patch(ids, { flag: v })
+      await api().setFlag(ids, v)
+    }
+  }
+  const back = new Map<Flag, number[]>()
+  for (const id of [...reject, ...pick]) back.set(before[id], [...(back.get(before[id]) ?? []), id])
+  const forward: [number[], Flag][] = [[reject, -1], [pick, 1]]
+  await apply(forward)
+  libUndo.push({ label: 'Cull tidy-up', undo: () => apply([...back].map(([v, ids]) => [ids, v])), redo: () => apply(forward) })
+  if (libUndo.length > 100) libUndo.shift()
+  libRedo.length = 0
+}
+
 export async function libraryUndo() {
   const s = libUndo.pop()
   if (!s) return useStore.getState().say('Nothing to undo.')

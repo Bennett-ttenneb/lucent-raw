@@ -877,7 +877,7 @@ export function createMockApi(seedCount = 96, opts: MockOptions = {}): Api {
       const rows = ids.map((id, i) => {
         const p = db.find((x) => x.id === id)
         const inGroup = i < 9
-        return { id, name: p?.name ?? `Photo ${id}`, look: id % 5 === 0 ? 3.6 : 5.4, sharpness: id % 7 === 0 ? 8 : 240, blown: 0, crushed: 0, soft: id % 7 === 0, exposure: id % 11 === 0 ? ('too bright' as const) : null, group: inGroup ? Math.floor(i / 3) : null, best: inGroup && i % 3 === 1, skipped: null }
+        return { id, name: p?.name ?? `Photo ${id}`, look: id % 5 === 0 ? 3.6 : 5.4, sharpness: id % 7 === 0 ? 8 : 240, blown: 0, crushed: 0, soft: id % 7 === 0, exposure: id % 11 === 0 ? ('too bright' as const) : null, group: inGroup ? Math.floor(i / 3) : null, best: inGroup && i % 3 === 1, skipped: null, flag: (p?.flag ?? 0) as Flag }
       })
       return { rows, groups: Math.min(3, Math.floor(ids.length / 3)) }
     },

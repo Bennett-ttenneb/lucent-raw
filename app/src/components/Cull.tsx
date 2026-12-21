@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '../lib/api'
 import { plural } from '../lib/format'
-import { useStore } from '../lib/store'
-import type { CullReport, CullRow, Progress } from '../lib/types'
+import { cullTidy, libraryUndo, useStore } from '../lib/store'
+import type { CullReport, CullRow, Flag, Progress } from '../lib/types'
 import { Dialog, ProgressBar } from './Primitives'
 
 type Phase = 'idle' | 'scanning' | 'done'
@@ -37,6 +37,7 @@ export function CullDialog() {
     setReport(null)
     setError(null)
     setNote(null)
+    setTidied(false)
     const s = useStore.getState()
     if (s.selected.size > 1) {
       setIds([...s.selected])
@@ -80,6 +81,36 @@ export function CullDialog() {
   const losers = useMemo(() => groups.flatMap(([, g]) => g.filter((r) => !r.best)), [groups])
   const skipped = rows.filter((r) => r.skipped).length
 
+  // the one-click tidy-up: reject what is soft, badly exposed or a weaker frame of a burst, and pick the best of each burst.
+  // A photo you already picked or rejected yourself is never changed.
+  const tidy = useMemo(() => {
+    const untouched = (r: CullRow) => r.flag === 0
+    const problem = new Map<number, CullRow>()
+    for (const r of [...soft, ...exposure, ...losers]) problem.set(r.id, r)
+    const reject = [...problem.values()].filter(untouched)
+    const pick = groups.map(([, g]) => g.find((r) => r.best)).filter((r): r is CullRow => !!r && untouched(r) && !problem.has(r.id))
+    const kept = problem.size - reject.length
+    return { reject, pick, kept }
+  }, [soft, exposure, losers, groups])
+  const [tidied, setTidied] = useState(false)
+  const runTidy = async () => {
+    try {
+      const before = Object.fromEntries([...tidy.reject, ...tidy.pick].map((r) => [r.id, r.flag as Flag]))
+      await cullTidy(tidy.reject.map((r) => r.id), tidy.pick.map((r) => r.id), before)
+      await useStore.getState().reload()
+      setTidied(true)
+      setNote(`Rejected ${plural(tidy.reject.length, 'photo')} and picked ${plural(tidy.pick.length, 'photo')}. Press Undo to put every flag back as it was.`)
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+  const undoTidy = async () => {
+    await libraryUndo()
+    await useStore.getState().reload()
+    setTidied(false)
+    setNote('Undone: every photo has the flag it had before.')
+  }
+
   const select = (list: CullRow[]) => {
     useStore.setState({ selected: new Set(list.map((r) => r.id)) })
     setNote(`${plural(list.length, 'photo')} selected in the Library.`)
@@ -120,6 +151,26 @@ export function CullDialog() {
               Looked at {plural(rows.length - skipped, 'photo')}: {soft.length} out of focus, {exposure.length} badly exposed, {plural(groups.length, 'group')} of bursts or near-duplicates.
               {skipped > 0 && ` ${plural(skipped, 'photo')} could not be looked at (no preview yet).`}
             </p>
+            {(tidy.reject.length > 0 || tidy.pick.length > 0) && (
+              <section aria-label="Tidy up in one click">
+                <h3 className="export-head">Tidy up in one click</h3>
+                <p>
+                  Reject {plural(tidy.reject.length, 'photo')} (out of focus, badly exposed, or a weaker frame of a burst) and pick the best frame of {plural(tidy.pick.length, 'burst')}.
+                  {tidy.kept > 0 && ` ${plural(tidy.kept, 'photo')} you already picked or rejected yourself ${tidy.kept === 1 ? 'is' : 'are'} left alone.`}
+                </p>
+                <div className="row">
+                  <button type="button" className="btn accent" onClick={() => void runTidy()} disabled={tidied}>
+                    Reject {tidy.reject.length} and pick {tidy.pick.length}
+                  </button>
+                  {tidied && (
+                    <button type="button" className="btn" onClick={() => void undoTidy()}>
+                      Undo
+                    </button>
+                  )}
+                </div>
+                <p className="hint">Nothing is deleted: rejected photos stay in the catalog, marked as reject. Ctrl+Z also undoes it.</p>
+              </section>
+            )}
             <section aria-label="Out of focus">
               <h3 className="export-head">Out of focus ({soft.length})</h3>
               {soft.length === 0 ? (

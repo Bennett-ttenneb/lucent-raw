@@ -3206,6 +3206,8 @@ struct CullRow {
     best: bool,
     /// why it could not be looked at
     skipped: Option<String>,
+    /// its flag now: -1 reject, 0 none, 1 pick
+    flag: i64,
 }
 
 #[derive(Serialize)]
@@ -3235,6 +3237,7 @@ async fn cull_scan(app: tauri::AppHandle, state: tauri::State<'_, AppState>, ids
 fn cull_report(st: &AppState, ids: &[i64], progress: &(dyn Fn(usize, usize) + Sync)) -> Result<CullReport, String> {
     let dir = st.previews.lock().map_err(|_| "busy".to_string())?.clone();
     let info = st.with(|c| c.cull_info(ids))?;
+    let flags = st.with(|c| c.flags_of(ids))?;
     let total = ids.len();
     let done = AtomicUsize::new(0);
     let threads = perf::threads(false).min(total.max(1));
@@ -3314,8 +3317,8 @@ fn cull_report(st: &AppState, ids: &[i64], progress: &(dyn Fn(usize, usize) + Sy
         .map(|(id, m)| {
             let name = info.get(id).map(|(n, _)| n.clone()).unwrap_or_else(|| format!("Photo {id}"));
             match m {
-                Some(m) => CullRow { id: *id, name, look: (m.look > 0.0).then_some(m.look), sharpness: m.sharpness, blown: m.blown, crushed: m.crushed, soft: cull::is_soft(m), exposure: cull::exposure_problem(m).map(String::from), group: in_group.get(id).map(|g| g.0), best: in_group.get(id).map(|g| g.1).unwrap_or(false), skipped: None },
-                None => CullRow { id: *id, name, look: None, sharpness: 0.0, blown: 0.0, crushed: 0.0, soft: false, exposure: None, group: None, best: false, skipped: Some("It has no preview yet.".into()) },
+                Some(m) => CullRow { id: *id, name, look: (m.look > 0.0).then_some(m.look), sharpness: m.sharpness, blown: m.blown, crushed: m.crushed, soft: cull::is_soft(m), exposure: cull::exposure_problem(m).map(String::from), group: in_group.get(id).map(|g| g.0), best: in_group.get(id).map(|g| g.1).unwrap_or(false), skipped: None, flag: flags.get(id).copied().unwrap_or(0) },
+                None => CullRow { id: *id, name, look: None, sharpness: 0.0, blown: 0.0, crushed: 0.0, soft: false, exposure: None, group: None, best: false, skipped: Some("It has no preview yet.".into()), flag: flags.get(id).copied().unwrap_or(0) },
             }
         })
         .collect();
@@ -4197,6 +4200,16 @@ mod catalog_tests {
         let second = cull_report(&st, &ids, &|_, _| {}).unwrap();
         let key = |r: &CullReport| r.rows.iter().map(|x| (x.id, x.sharpness.to_bits(), x.blown.to_bits(), x.look.map(f32::to_bits))).collect::<Vec<_>>();
         assert_eq!(key(&first), key(&second));
+    }
+
+    #[test]
+    fn a_cull_scan_reports_the_flag_each_photo_has_now_so_a_tidy_up_can_leave_the_users_own_flags_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let (st, ids, _photos) = two_photos(dir.path());
+        st.with(|c| c.set_flag(&ids[..1], 1)).unwrap();
+        st.with(|c| c.set_flag(&ids[1..], -1)).unwrap();
+        let report = cull_report(&st, &ids, &|_, _| {}).unwrap();
+        assert_eq!(report.rows.iter().map(|r| (r.id, r.flag)).collect::<Vec<_>>(), vec![(ids[0], 1), (ids[1], -1)]);
     }
 
     #[test]

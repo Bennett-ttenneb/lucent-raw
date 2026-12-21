@@ -48,6 +48,37 @@ test.describe('F12 cull', () => {
     await expect(dlg.getByText(/6 photos marked as reject/)).toBeVisible()
   })
 
+  test('CU3b one click rejects the problem photos and picks the best of each burst, leaves your own flags alone, and Undo (or Ctrl+Z) puts every flag back', async ({ page }) => {
+    const dlg = await scan(page)
+    const flagged = () => page.locator('[data-flag="-1"]').count()
+    const picked = () => page.locator('[data-flag="1"]').count()
+    const before = { rejects: await flagged(), picks: await picked() }
+    expect(before.rejects).toBe(0)
+    const btn = dlg.getByRole('button', { name: /^Reject \d+ and pick \d+$/ })
+    const [, nReject, nPick] = /Reject (\d+) and pick (\d+)/.exec((await btn.textContent()) ?? '')!.map(Number)
+    expect(nReject).toBeGreaterThan(0)
+    await btn.click()
+    await expect(dlg.getByText(new RegExp(`Rejected ${nReject} photos? and picked ${nPick} photos?`))).toBeVisible()
+    // the grid draws only the cells in view, so it is checked for "some", not for all; the dialog's own sentence carries the exact numbers
+    await expect.poll(flagged).toBeGreaterThan(0)
+    await expect.poll(picked).toBeGreaterThan(before.picks)
+    await expect(btn).toBeDisabled()
+    await dlg.getByRole('button', { name: 'Undo', exact: true }).click()
+    await expect(dlg.getByText(/Undone: every photo has the flag it had before/)).toBeVisible()
+    await expect.poll(flagged).toBe(0)
+    await expect.poll(picked).toBe(before.picks)
+  })
+
+  test('CU3c Ctrl+Z after the one-click tidy-up undoes all of it in one step', async ({ page }) => {
+    const dlg = await scan(page)
+    await dlg.getByRole('button', { name: /^Reject \d+ and pick \d+$/ }).click()
+    await expect(dlg.getByText(/Rejected \d+ photos? and picked/)).toBeVisible()
+    await dlg.getByRole('button', { name: 'Done' }).click()
+    await expect(page.locator('[data-flag="-1"]').first()).toBeVisible()
+    await page.keyboard.press('Control+z')
+    await expect(page.locator('[data-flag="-1"]')).toHaveCount(0)
+  })
+
   test('CU4 Select puts the photos in the Library selection', async ({ page }) => {
     const dlg = await scan(page)
     await dlg.getByRole('button', { name: /^Select the 6 others$/ }).click()

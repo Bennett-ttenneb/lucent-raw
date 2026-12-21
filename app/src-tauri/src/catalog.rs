@@ -1838,6 +1838,12 @@ impl Catalog {
         Ok(out)
     }
 
+    /// The flag (-1 reject, 0 none, 1 pick) each of these photos has now.
+    pub fn flags_of(&self, ids: &[i64]) -> Result<std::collections::HashMap<i64, i64>, String> {
+        let mut stmt = self.conn.prepare("select flag from photo where id = ?1").map_err(|e| e.to_string())?;
+        Ok(ids.iter().filter_map(|id| stmt.query_row([id], |r| r.get::<_, i64>(0)).ok().map(|f| (*id, f))).collect())
+    }
+
     pub fn photo_path(&self, id: i64) -> Result<PathBuf, String> {
         let (root, rel, name, ext): (String, String, String, String) = self
             .conn

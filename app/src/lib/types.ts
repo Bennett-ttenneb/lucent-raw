@@ -422,6 +422,8 @@ export interface CullRow {
   group: number | null
   best: boolean
   skipped: string | null
+  /** its flag now */
+  flag: Flag
 }
 
 export interface CullReport {
