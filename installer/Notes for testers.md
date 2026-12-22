@@ -38,7 +38,11 @@ Thank you for trying Lucent Raw. This is an early version (0.1). It is a RAW pho
 - **Windows.** Windows 10 or 11, 64-bit, with Microsoft's WebView2 (already on Windows 11 and on up-to-date Windows 10).
 - **Linux.** 64-bit, with WebKitGTK 4.1 (the builds are made on Ubuntu 22.04, so use that or newer). Print and display profiles do not work on Linux.
 
-## New in this build (Beta 15)
+## New in this build (Beta 16)
+
+- **New: one-click tidy-up in Cull.** After a scan, one button rejects every photo that is out of focus, badly exposed, or a weaker frame of a burst, and picks the best frame of each burst. Photos you already picked or rejected yourself are left alone. Nothing is deleted. An Undo button (or Ctrl+Z) puts every flag back in one step. It works from the same measurements as before, so look through the rejects before you delete anything; the "badly exposed" group includes very dark frames, which are sometimes deliberate.
+
+## Before that (Beta 15)
 
 - **Fixed: Relight still drew a pale or dark outline round the subject** (Beta 13 only half fixed it). A light, especially a darkening one, no longer leaves a halo round hair and shoulders. Checked on four real portraits against a plain wall; hair against a busy background has not been checked. The Relief slider now gives a gentler shape to faces than before.
 - **Fixed: Cull could call a sharp photo soft** when you ran it right after importing. Previews still being made could be read half-finished. Previews are now written in one piece, and earlier cull results are measured again once.
