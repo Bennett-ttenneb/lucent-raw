@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { api } from '../lib/api'
 import { useDevelop } from '../lib/develop'
 import { DEFAULT_EYE, DEFAULT_SKIN, DEFAULT_TEETH, REGIONS, eyesIsDefault, handlePositions, moveEllipse, moveWhole, orientationText, regionLabel, skinIsDefault, teethIsDefault, type EllipseHandle, type Pt, type RegionKey } from '../lib/portraitedit'
 import type { Portrait } from '../lib/types'
@@ -7,6 +8,16 @@ import { Panel } from './Primitives'
 import { SliderRow } from './SliderRow'
 
 const store = () => useDevelop.getState()
+
+/** A small picture of one face, cut from the photo, so a crowd's faces can be told apart by looking at them. */
+function FaceCrop({ photoId, face }: { photoId: number; face: Portrait['face'] }) {
+  const h = 100 / (2 * Math.max(face.ry * 1.2, 0.01)) // the photo's height as a percentage of the little box
+  return (
+    <span className="face-crop" aria-hidden>
+      <img src={api().previewUrl(photoId, 'standard', 0)} alt="" draggable={false} style={{ height: `${h}%`, transform: `translate(-${face.cx * 100}%, -${face.cy * 100}%)` }} />
+    </span>
+  )
+}
 
 /** The face the sliders and regions belong to: the selected one, kept inside the list. */
 const useActive = () => {
@@ -201,6 +212,7 @@ function NoFace() {
 }
 
 function SelectorPanel() {
+  const photoId = useDevelop((s) => s.photoId)
   const { faces, index } = useActive()
   const tool = useDevelop((s) => s.portraitTool)
   const selected = useDevelop((s) => s.selectedRegion)
@@ -243,7 +255,8 @@ function SelectorPanel() {
           <ul className="mask-list" aria-label="Faces">
             {faces.map((_, k) => (
               <li key={k} className={all || k === index ? 'sel' : ''}>
-                <button type="button" className="mask-name" aria-pressed={all || k === index} onClick={() => store().selectFace(k)}>
+                <button type="button" className="mask-name" aria-pressed={all || k === index} onClick={() => store().selectFace(k)} title={`Face ${k + 1}${orientationText(faces[k]) ? ` (${orientationText(faces[k])})` : ''}`}>
+                  {photoId !== null && <FaceCrop photoId={photoId} face={faces[k].face} />}
                   <span className="trunc">Face {k + 1}{orientationText(faces[k]) ? ` (${orientationText(faces[k])})` : ''}</span>
                 </button>
                 <button type="button" className="x" aria-label={`Delete face ${k + 1}`} onClick={() => void store().deleteFace(k)}>

@@ -24,6 +24,8 @@ export function CullDialog() {
   const [note, setNote] = useState<string | null>(null)
   // the frame the user chose as the best of a burst, in place of the one Cull named (burst number -> photo id)
   const [chosen, setChosen] = useState<Record<number, number>>({})
+  // photos the user unticked in a list: they are kept, whatever Cull found (never rejected by any button)
+  const [unticked, setUnticked] = useState<Set<number>>(new Set())
 
   useEffect(() => {
     let off = () => {}
@@ -41,6 +43,7 @@ export function CullDialog() {
     setNote(null)
     setTidied(false)
     setChosen({})
+    setUnticked(new Set())
     const s = useStore.getState()
     if (s.selected.size > 1) {
       setIds([...s.selected])
@@ -81,7 +84,8 @@ export function CullDialog() {
     for (const r of rows) if (r.group !== null) m.set(r.group, [...(m.get(r.group) ?? []), chosen[r.group] === undefined ? r : { ...r, best: r.id === chosen[r.group] }])
     return [...m.entries()].sort((a, b) => a[0] - b[0])
   }, [rows, chosen])
-  const losers = useMemo(() => groups.flatMap(([, g]) => g.filter((r) => !r.best)), [groups])
+  const ticked = (list: CullRow[]) => list.filter((r) => !unticked.has(r.id))
+  const losers = useMemo(() => groups.flatMap(([, g]) => g.filter((r) => !r.best && !unticked.has(r.id))), [groups, unticked])
   const skipped = rows.filter((r) => r.skipped).length
 
   // the one-click tidy-up: reject what is soft, badly exposed or a weaker frame of a burst, and pick the best of each burst.
@@ -89,12 +93,12 @@ export function CullDialog() {
   const tidy = useMemo(() => {
     const untouched = (r: CullRow) => r.flag === 0
     const problem = new Map<number, CullRow>()
-    for (const r of [...soft, ...exposure, ...losers]) problem.set(r.id, r)
+    for (const r of [...ticked(soft), ...ticked(exposure), ...losers]) problem.set(r.id, r)
     const reject = [...problem.values()].filter(untouched)
     const pick = groups.map(([, g]) => g.find((r) => r.best)).filter((r): r is CullRow => !!r && untouched(r) && !problem.has(r.id))
     const kept = problem.size - reject.length
     return { reject, pick, kept }
-  }, [soft, exposure, losers, groups])
+  }, [soft, exposure, losers, groups, unticked])
   const [tidied, setTidied] = useState(false)
   const runTidy = async () => {
     try {
@@ -128,8 +132,17 @@ export function CullDialog() {
     }
   }
 
-  const Row = ({ r, extra }: { r: CullRow; extra?: string }) => (
-    <li>
+  const row = (r: CullRow, extra?: string, checkable?: boolean) => (
+    <li key={r.id}>
+      {checkable && (
+        <input
+          type="checkbox"
+          className="cull-tick"
+          checked={!unticked.has(r.id)}
+          aria-label={`Reject ${r.name}`}
+          onChange={(e) => setUnticked((k) => { const n = new Set(k); if (e.target.checked) n.delete(r.id); else n.add(r.id); return n })}
+        />
+      )}
       <img className="cull-thumb" src={api().previewUrl(r.id, 'thumb', 0)} alt="" loading="lazy" draggable={false} />
       <span className="trunc">{r.name}</span>
       {extra && <small className="muted">{extra}</small>}
@@ -161,6 +174,7 @@ export function CullDialog() {
                 <p>
                   Reject {plural(tidy.reject.length, 'photo')} (out of focus, badly exposed, or a weaker frame of a burst) and pick the best frame of {plural(tidy.pick.length, 'burst')}.
                   {tidy.kept > 0 && ` ${plural(tidy.kept, 'photo')} you already picked or rejected yourself ${tidy.kept === 1 ? 'is' : 'are'} left alone.`}
+                  {unticked.size > 0 && ` ${plural(unticked.size, 'photo')} you unticked below ${unticked.size === 1 ? 'is' : 'are'} kept.`}
                 </p>
                 <div className="row">
                   <button type="button" className="btn accent" onClick={() => void runTidy()} disabled={tidied}>
@@ -183,16 +197,16 @@ export function CullDialog() {
                 <>
                   <ul className="cull-list" tabIndex={0} aria-label="Out of focus photos">
                     {soft.slice(0, 50).map((r) => (
-                      <Row key={r.id} r={r} extra={`sharpness ${Math.round(r.sharpness)}`} />
+                      row(r, `sharpness ${Math.round(r.sharpness)}`, true)
                     ))}
                     {soft.length > 50 && <li className="hint">and {soft.length - 50} more</li>}
                   </ul>
                   <div className="row">
-                    <button type="button" className="btn sm" onClick={() => select(soft)}>
-                      Select these {soft.length}
+                    <button type="button" className="btn sm" onClick={() => select(ticked(soft))}>
+                      Select these {ticked(soft).length}
                     </button>
-                    <button type="button" className="btn sm" onClick={() => void reject(soft)}>
-                      Reject these {soft.length}
+                    <button type="button" className="btn sm" onClick={() => void reject(ticked(soft))}>
+                      Reject these {ticked(soft).length}
                     </button>
                   </div>
                 </>
@@ -206,16 +220,16 @@ export function CullDialog() {
                 <>
                   <ul className="cull-list" tabIndex={0} aria-label="Badly exposed photos">
                     {exposure.slice(0, 50).map((r) => (
-                      <Row key={r.id} r={r} extra={r.exposure ?? ''} />
+                      row(r, r.exposure ?? '', true)
                     ))}
                     {exposure.length > 50 && <li className="hint">and {exposure.length - 50} more</li>}
                   </ul>
                   <div className="row">
-                    <button type="button" className="btn sm" onClick={() => select(exposure)}>
-                      Select these {exposure.length}
+                    <button type="button" className="btn sm" onClick={() => select(ticked(exposure))}>
+                      Select these {ticked(exposure).length}
                     </button>
-                    <button type="button" className="btn sm" onClick={() => void reject(exposure)}>
-                      Reject these {exposure.length}
+                    <button type="button" className="btn sm" onClick={() => void reject(ticked(exposure))}>
+                      Reject these {ticked(exposure).length}
                     </button>
                   </div>
                 </>
@@ -229,7 +243,7 @@ export function CullDialog() {
                 <>
                   <ul className="cull-list" tabIndex={0} aria-label="Plain-looking photos">
                     {weak.slice(0, 50).map((r) => (
-                      <Row key={r.id} r={r} extra={`look ${(r.look ?? 0).toFixed(1)} of 10`} />
+                      row(r, `look ${(r.look ?? 0).toFixed(1)} of 10`)
                     ))}
                     {weak.length > 50 && <li className="hint">and {weak.length - 50} more</li>}
                   </ul>

@@ -96,6 +96,27 @@ test.describe('F12 cull', () => {
     await expect(dlg.getByRole('button', { name: /Keep the best of each group and reject the other 6/ })).toBeVisible()
   })
 
+  test('CU3f every out-of-focus and badly exposed photo has a tick box; unticking keeps it out of every reject button and the tidy-up', async ({ page }) => {
+    const dlg = await scan(page)
+    const soft = dlg.getByRole('list', { name: 'Out of focus photos' })
+    const rejectSoft = dlg.getByRole('button', { name: /^Reject these \d+$/ }).first()
+    const num = async (b: ReturnType<typeof dlg.getByRole>) => Number(/(\d+)\D*$/.exec((await b.textContent()) ?? '')![1])
+    const tidyBtn = dlg.getByRole('button', { name: /^Reject \d+ and pick \d+$/ })
+    const tidyCount = async () => Number(/^Reject (\d+) and/.exec((await tidyBtn.textContent()) ?? '')![1])
+    const [softBefore, tidyBefore] = [await num(rejectSoft), await tidyCount()]
+    const first = soft.getByRole('checkbox').first()
+    await expect(first).toBeChecked()
+    await first.uncheck()
+    await expect(first).not.toBeChecked()
+    await expect(first).toBeFocused() // the tick box is not rebuilt, so the keyboard stays on it
+    expect(await num(rejectSoft)).toBe(softBefore - 1)
+    expect(await tidyCount()).toBeLessThanOrEqual(tidyBefore)
+    await expect(dlg.getByText(/1 photo you unticked below is kept/)).toBeVisible()
+    await first.check()
+    expect(await num(rejectSoft)).toBe(softBefore)
+    expect(await tidyCount()).toBe(tidyBefore)
+  })
+
   test('CU3e the lists of out-of-focus and badly exposed photos show a small picture beside each name', async ({ page }) => {
     const dlg = await scan(page)
     const soft = dlg.getByRole('list', { name: 'Out of focus photos' })

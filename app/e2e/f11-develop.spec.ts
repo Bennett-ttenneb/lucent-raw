@@ -1838,6 +1838,14 @@ test.describe('F05 develop: portrait retouching', () => {
     const r = await new AxeBuilder({ page }).analyze()
     expect(r.violations.map((v) => v.id + ': ' + v.nodes.map((n) => n.target.join(' ')).join(' | '))).toEqual([])
   })
+  test('PT11b every detected face has a small picture of that face beside its name', async ({ page }) => {
+    await openRetouch(page)
+    await selector(page).getByRole('button', { name: 'Detect faces' }).click()
+    const faces = selector(page).getByRole('list', { name: 'Faces' }).getByRole('listitem')
+    await expect(faces).toHaveCount(3)
+    await expect(faces.locator('.face-crop img')).toHaveCount(3)
+    await expect(faces.first().locator('.face-crop img')).toBeVisible()
+  })
   test('PT11 Detect faces finds the faces, lists them, selects the first and is one history step', async ({ page }) => {
     await openRetouch(page)
     await selector(page).getByRole('button', { name: 'Detect faces' }).click()

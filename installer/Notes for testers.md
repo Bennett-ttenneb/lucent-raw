@@ -38,7 +38,12 @@ Thank you for trying Lucent Raw. This is an early version (0.1). It is a RAW pho
 - **Windows.** Windows 10 or 11, 64-bit, with Microsoft's WebView2 (already on Windows 11 and on up-to-date Windows 10).
 - **Linux.** 64-bit, with WebKitGTK 4.1 (the builds are made on Ubuntu 22.04, so use that or newer). Print and display profiles do not work on Linux.
 
-## New in this build (Beta 17)
+## New in this build (Beta 18)
+
+- **Cull: a tick box beside every photo in the out-of-focus and badly exposed lists.** Untick a photo you want to keep (a stage shot that is meant to be dark, say). It is then left out of the Select, Reject and one-click tidy-up buttons, and the tidy-up says how many photos you unticked. Ticking it again puts it back.
+- **Retouch: every detected face has a small picture of that face beside its name.** With a crowd, "Face 6 (in profile, looking left)" told you nothing. Now you can see which face is which, and spot a wrong detection (a fist or a logo marked as a face) and delete it. Pointing at a name shows its full description.
+
+## Before that (Beta 17)
 
 - **Cull shows pictures, not just file names.** Every photo in the out-of-focus, badly exposed and plain-looking lists has a small thumbnail. Each burst is shown as a row of pictures with the best frame outlined in green and its sharpness under every frame. Press the picture you prefer to make it the best of that burst; the "Keep the best of each group" button and the one-click tidy-up follow your choice.
 - **Fixed:** the scrolling lists in the Cull results could not be reached with the keyboard. They can now.
