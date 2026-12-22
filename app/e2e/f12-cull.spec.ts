@@ -79,6 +79,31 @@ test.describe('F12 cull', () => {
     await expect(page.locator('[data-flag="-1"]')).toHaveCount(0)
   })
 
+  test('CU3d every burst shows its frames as pictures, the best is marked, and pressing another picture makes it the best', async ({ page }) => {
+    const dlg = await scan(page)
+    const first = dlg.getByRole('list', { name: 'Groups' }).getByRole('listitem').first()
+    const frames = first.getByRole('button', { name: /of this burst/ })
+    await expect(frames).toHaveCount(3)
+    await expect(first.locator('img')).toHaveCount(3)
+    await expect(first.getByRole('button', { pressed: true })).toHaveCount(1)
+    const other = first.getByRole('button', { name: /make it the best of this burst/ }).first()
+    const name = /^(.+?),/.exec((await other.getAttribute('aria-label')) ?? '')![1]
+    await other.click()
+    await expect(first.getByRole('button', { pressed: true })).toHaveCount(1)
+    await expect(first.getByRole('button', { name: new RegExp(`^${name.replace('.', '\\.')}, the best of this burst`) })).toHaveAttribute('aria-pressed', 'true')
+    await expect(first.locator('strong')).toContainText(`best: ${name}`)
+    // the count of frames the tidy-up rejects from this burst stays at the others
+    await expect(dlg.getByRole('button', { name: /Keep the best of each group and reject the other 6/ })).toBeVisible()
+  })
+
+  test('CU3e the lists of out-of-focus and badly exposed photos show a small picture beside each name', async ({ page }) => {
+    const dlg = await scan(page)
+    const soft = dlg.getByRole('list', { name: 'Out of focus photos' })
+    await expect(soft.getByRole('listitem').first().locator('img.cull-thumb')).toBeVisible()
+    const expo = dlg.getByRole('list', { name: 'Badly exposed photos' })
+    await expect(expo.getByRole('listitem').first().locator('img.cull-thumb')).toBeVisible()
+  })
+
   test('CU4 Select puts the photos in the Library selection', async ({ page }) => {
     const dlg = await scan(page)
     await dlg.getByRole('button', { name: /^Select the 6 others$/ }).click()
@@ -94,6 +119,12 @@ test.describe('F12 cull', () => {
     await page.getByRole('button', { name: 'Cull…' }).click()
     await expect(dialog(page).getByText(/the 4 selected photos/)).toBeVisible()
     await expect(dialog(page).getByRole('status').first()).toContainText('4 photos to look at')
+  })
+
+  test('CU7 the results with pictures, the burst buttons and the tidy-up have no accessibility violations', async ({ page }) => {
+    const dlg = await scan(page)
+    await expect(dlg.getByRole('button', { name: /^Reject \d+ and pick \d+$/ })).toBeVisible()
+    expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id + ': ' + v.nodes.map((n) => n.target.join(' ')).join(' | '))).toEqual([])
   })
 
   test('CU6 a failure is said in words and Start can be tried again; the dialog has no accessibility violations', async ({ page }) => {

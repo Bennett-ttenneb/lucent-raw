@@ -22,6 +22,8 @@ export function CullDialog() {
   const [report, setReport] = useState<CullReport | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
+  // the frame the user chose as the best of a burst, in place of the one Cull named (burst number -> photo id)
+  const [chosen, setChosen] = useState<Record<number, number>>({})
 
   useEffect(() => {
     let off = () => {}
@@ -38,6 +40,7 @@ export function CullDialog() {
     setError(null)
     setNote(null)
     setTidied(false)
+    setChosen({})
     const s = useStore.getState()
     if (s.selected.size > 1) {
       setIds([...s.selected])
@@ -75,9 +78,9 @@ export function CullDialog() {
   const weak = useMemo(() => rows.filter((r) => r.look !== null && r.look < 4.3 && !r.soft && !r.exposure), [rows])
   const groups = useMemo(() => {
     const m = new Map<number, CullRow[]>()
-    for (const r of rows) if (r.group !== null) m.set(r.group, [...(m.get(r.group) ?? []), r])
+    for (const r of rows) if (r.group !== null) m.set(r.group, [...(m.get(r.group) ?? []), chosen[r.group] === undefined ? r : { ...r, best: r.id === chosen[r.group] }])
     return [...m.entries()].sort((a, b) => a[0] - b[0])
-  }, [rows])
+  }, [rows, chosen])
   const losers = useMemo(() => groups.flatMap(([, g]) => g.filter((r) => !r.best)), [groups])
   const skipped = rows.filter((r) => r.skipped).length
 
@@ -127,6 +130,7 @@ export function CullDialog() {
 
   const Row = ({ r, extra }: { r: CullRow; extra?: string }) => (
     <li>
+      <img className="cull-thumb" src={api().previewUrl(r.id, 'thumb', 0)} alt="" loading="lazy" draggable={false} />
       <span className="trunc">{r.name}</span>
       {extra && <small className="muted">{extra}</small>}
     </li>
@@ -177,7 +181,7 @@ export function CullDialog() {
                 <p className="hint">None found.</p>
               ) : (
                 <>
-                  <ul className="cull-list" aria-label="Out of focus photos">
+                  <ul className="cull-list" tabIndex={0} aria-label="Out of focus photos">
                     {soft.slice(0, 50).map((r) => (
                       <Row key={r.id} r={r} extra={`sharpness ${Math.round(r.sharpness)}`} />
                     ))}
@@ -200,7 +204,7 @@ export function CullDialog() {
                 <p className="hint">None found.</p>
               ) : (
                 <>
-                  <ul className="cull-list" aria-label="Badly exposed photos">
+                  <ul className="cull-list" tabIndex={0} aria-label="Badly exposed photos">
                     {exposure.slice(0, 50).map((r) => (
                       <Row key={r.id} r={r} extra={r.exposure ?? ''} />
                     ))}
@@ -223,7 +227,7 @@ export function CullDialog() {
                 <p className="hint">None found.</p>
               ) : (
                 <>
-                  <ul className="cull-list" aria-label="Plain-looking photos">
+                  <ul className="cull-list" tabIndex={0} aria-label="Plain-looking photos">
                     {weak.slice(0, 50).map((r) => (
                       <Row key={r.id} r={r} extra={`look ${(r.look ?? 0).toFixed(1)} of 10`} />
                     ))}
@@ -244,13 +248,28 @@ export function CullDialog() {
                 <p className="hint">None found.</p>
               ) : (
                 <>
-                  <ol className="cull-groups" aria-label="Groups">
+                  <p className="hint">Each burst is shown with its frames side by side. The best one has a green outline. To choose a different best frame, press the picture you prefer; the tidy-up and the button below follow your choice.</p>
+                  <ol className="cull-groups" tabIndex={0} aria-label="Groups">
                     {groups.slice(0, 30).map(([g, list]) => (
                       <li key={g}>
                         <strong>
                           {plural(list.length, 'photo')}, best: {list.find((r) => r.best)?.name}
                         </strong>
-                        <span className="muted"> ({list.filter((r) => !r.best).map((r) => r.name).join(', ')})</span>
+                        <div className="cull-burst">
+                          {list.map((r) => (
+                            <button
+                              key={r.id}
+                              type="button"
+                              className={r.best ? 'cull-frame best' : 'cull-frame'}
+                              aria-pressed={r.best}
+                              aria-label={`${r.name}${r.best ? ', the best of this burst' : ', make it the best of this burst'}`}
+                              onClick={() => setChosen((c) => ({ ...c, [g]: r.id }))}
+                            >
+                              <img src={api().previewUrl(r.id, 'thumb', 0)} alt="" loading="lazy" draggable={false} />
+                              <small>{r.best ? 'Best, ' : ''}sharpness {Math.round(r.sharpness)}</small>
+                            </button>
+                          ))}
+                        </div>
                       </li>
                     ))}
                     {groups.length > 30 && <li className="hint">and {groups.length - 30} more groups</li>}
