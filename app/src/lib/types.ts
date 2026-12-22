@@ -1127,6 +1127,8 @@ export interface Api {
   metadataValues(): Promise<MetadataValues>
   /** Find the faces in a photo (after its lens corrections and crop), as portraits with every slider at its starting value. */
   portraitDetect(id: number, recipe: Recipe): Promise<{ faces: Portrait[]; aspect: number }>
+  /** The eyes in the photo that show a red pupil (only those), as the eye ellipses of the faces found. */
+  redEyesFind(id: number, recipe: Recipe): Promise<{ eyes: Ellipse[]; aspect: number }>
   /** Import the photos in `files` (all of the folder when not given). */
   importRun(source: string, mode: 'add' | 'copy' | 'copy_dng' | 'move', destination: string | null, files?: string[], options?: ImportOptions): Promise<ImportResult>
   photoQuery(q: Query): Promise<Page>

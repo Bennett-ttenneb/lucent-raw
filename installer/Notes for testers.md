@@ -38,7 +38,16 @@ Thank you for trying Lucent Raw. This is an early version (0.1). It is a RAW pho
 - **Windows.** Windows 10 or 11, 64-bit, with Microsoft's WebView2 (already on Windows 11 and on up-to-date Windows 10).
 - **Linux.** 64-bit, with WebKitGTK 4.1 (the builds are made on Ubuntu 22.04, so use that or newer). Print and display profiles do not work on Linux.
 
-## New in this build (Beta 18)
+## New in this build (Beta 19)
+
+Fixes to the Retouch tab, found by testing it on real photos:
+
+- **Find eyes only marks eyes that are red.** It used to put circles on every eye of every face it found, including false faces, so one person got 4 circles. Now a circle goes only on an eye with a compact red pupil. A normal eye, a false face, or a red logo or cloth gets none. If it finds nothing, the message says so and points to the Red eye tool.
+- **Find dust makes far fewer false hits.** It was marking small dark marks on a suit (seams, pocket corners, buttonholes). It now needs the speck to be rounder and not crowded beside others. On the test photo it went from 10 or 11 hits to 3. It can still mark a mark that is not dust, so look at what it marked. I had no photo with real sensor dust to check it still catches real specks, only test pictures with painted ones.
+- **"Show spots" is now "Show dust map"**, with a hint that it turns the picture into a black and white map where small specks stand out.
+- **Fill:** the hint now says it works best on a plain or evenly textured background (a wall, sky, grass). Over cloth, faces or fine detail it can leave a smooth grey patch; I could not improve that with the built-in model, so use Clone there.
+
+## Before that (Beta 18)
 
 - **Cull: a tick box beside every photo in the out-of-focus and badly exposed lists.** Untick a photo you want to keep (a stage shot that is meant to be dark, say). It is then left out of the Select, Reject and one-click tidy-up buttons, and the tidy-up says how many photos you unticked. Ticking it again puts it back.
 - **Retouch: every detected face has a small picture of that face beside its name.** With a crowd, "Face 6 (in profile, looking left)" told you nothing. Now you can see which face is which, and spot a wrong detection (a fist or a logo marked as a face) and delete it. Pointing at a name shows its full description.

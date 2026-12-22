@@ -141,7 +141,7 @@ export function RedEyePanel() {
     setEyeNote(null)
     try {
       const n = await store().findRedEyes()
-      setEyeNote(n === 0 ? 'No new eyes were found.' : `Put a red-eye circle on ${n === 1 ? '1 eye' : `${n} eyes`}. Only strongly red pixels inside them change.`)
+      setEyeNote(n === 0 ? 'No new red eyes were found. If you can see one, click it with the Red eye tool.' : `Found ${n === 1 ? '1 red eye' : `${n} red eyes`} and put a circle on ${n === 1 ? 'it' : 'each'}. Only strongly red pixels inside a circle change.`)
     } catch (e) {
       setEyeNote((e as Error).message)
     } finally {
@@ -176,7 +176,7 @@ export function RedEyePanel() {
       <button type="button" className="btn sm" aria-pressed={tool} disabled={full && !tool} onClick={() => store().setRedEyeTool(!tool)} title="Click an eye on the picture to fix its red pupil">
         Red eye tool
       </button>
-      <button type="button" className="btn sm" disabled={finding} onClick={() => void findEyes()} title="Find the eyes in the picture and put a red-eye circle on each">
+      <button type="button" className="btn sm" disabled={finding} onClick={() => void findEyes()} title="Find the eyes that are red in the picture and put a red-eye circle on each">
         {finding ? 'Looking…' : 'Find eyes'}
       </button>
       {eyeNote && <p role="status">{eyeNote}</p>}

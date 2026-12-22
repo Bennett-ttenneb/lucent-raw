@@ -1394,10 +1394,10 @@ export const useDevelop = create<DevelopStore>((set, get) => ({
       set({ error: `A photo can have ${MAX_RED_EYES} red-eye circles at most.` })
       return 0
     }
-    const { faces, aspect } = await api().portraitDetect(photoId, recipe)
+    const { eyes: seen, aspect } = await api().redEyesFind(photoId, recipe)
     if (get().photoId !== photoId) return 0
     const long = Math.max(aspect, 1)
-    const found = faces.flatMap((f) => [f.leftEye, f.rightEye]).map((e) => ({ x: e.cx, y: e.cy, size: Math.min(MAX_RED_EYE_SIZE, Math.max(MIN_RED_EYE_SIZE, (2 * Math.max(e.rx * aspect, e.ry) * 1.4) / long)) }))
+    const found = seen.map((e) => ({ x: e.cx, y: e.cy, size: Math.min(MAX_RED_EYE_SIZE, Math.max(MIN_RED_EYE_SIZE, (2 * Math.max(e.rx * aspect, e.ry) * 1.4) / long)) }))
     const fresh = found.filter((e) => !get().recipe.redEyes.some((r) => Math.hypot((r.x - e.x) * aspect, r.y - e.y) < 0.02)).slice(0, room)
     if (fresh.length === 0) return 0
     const eyes = fresh.map((e) => makeRedEye(newRedEyeId(), [e.x, e.y], { ...get().redEyeDefaults, size: e.size }))

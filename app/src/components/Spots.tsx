@@ -208,15 +208,15 @@ export function SpotsPanel() {
       <button type="button" className="btn sm" aria-pressed={tool} disabled={full && !tool} onClick={() => store().setSpotTool(!tool)} title="Click a spot on the picture to remove it">
         Spot removal tool
       </button>
-      <button type="button" className="btn sm" aria-pressed={spotView} onClick={() => store().toggleSpotView()} title="Show the picture as a map of its small specks, to find dust">
-        Show spots
+      <button type="button" className="btn sm" aria-pressed={spotView} onClick={() => store().toggleSpotView()} title="Turn the picture into a black and white map where small specks stand out, to find dust you cannot see. Press again to go back to the picture.">
+        Show dust map
       </button>
       <button type="button" className="btn sm" disabled={finding} onClick={() => void findDust()} title="Look for small dark specks on smooth parts of the picture (dust on the sensor) and put a healing spot on each">
         {finding ? 'Looking…' : 'Find dust'}
       </button>
       {dustNote && <p role="status">{dustNote}</p>}
       {tool && <p className="hint">Click a dust speck or blemish on the picture. The app finds a clean place to copy from; drag the second circle to choose another.</p>}
-      {mode === 'fill' && <p className="hint">Fill removes something bigger: make the circle cover it, with a little room round it, or paint over it with a drag. The first time it takes a moment while the app paints what belongs there.</p>}
+      {mode === 'fill' && <p className="hint">Fill removes something bigger: make the circle cover it, with a little room round it, or paint over it with a drag. The first time it takes a moment while the app paints what belongs there. It works best on a plain or evenly textured background (a wall, sky, grass); over cloth, faces or fine detail it leaves a smooth patch, and Clone is the better choice there.</p>}
       {zoomed && <p className="hint">Spots are edited with the whole picture in view. Press Z to fit it.</p>}
       <div className="row" role="group" aria-label="Spot mode">
         <button type="button" className="btn sm" aria-pressed={mode === 'heal'} title="Match the patch to its surroundings" onClick={() => (current ? void store().setAndCommit({ spots: spots.map((s) => (s.id === current.id ? { ...s, mode: 'heal' } : s)) }, { label: `${spotName(spots, current.id)}: heal`, deltaText: null, valueText: null }) : store().setSpotDefaults({ mode: 'heal' }))}>

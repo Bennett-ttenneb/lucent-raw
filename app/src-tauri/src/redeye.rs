@@ -88,6 +88,31 @@ pub fn apply_red_eyes_window(window: &mut RgbImage, ox: u32, oy: u32, fw: u32, f
     }
 }
 
+/// Does the eye centred at (cx, cy), whose eye is about `r` pixels across, show a red pupil? A real one is a compact patch of strongly red
+/// in the middle of the eye and nothing red round it. Skin, a red cloth, a red sign and a face that is not a face all fail one way or the
+/// other (no red at all, red everywhere, or red running on outside the eye), so a circle is put only where it will do some good.
+pub fn looks_red(img: &RgbImage, cx: f32, cy: f32, r: f32) -> bool {
+    let (inner, outer) = (r * 1.2, r * 2.4);
+    let (x0, x1) = (((cx - outer).floor() as i64).max(0), ((cx + outer).ceil() as i64).min(img.width() as i64 - 1));
+    let (y0, y1) = (((cy - outer).floor() as i64).max(0), ((cy + outer).ceil() as i64).min(img.height() as i64 - 1));
+    let (mut in_n, mut in_red, mut ring_n, mut ring_red) = (0u32, 0u32, 0u32, 0u32);
+    for y in y0..=y1 {
+        for x in x0..=x1 {
+            let d = ((x as f32 + 0.5 - cx).powi(2) + (y as f32 + 0.5 - cy).powi(2)).sqrt();
+            let p = img.get_pixel(x as u32, y as u32);
+            let red = redness(p[0], p[1], p[2]) >= 0.5;
+            if d < inner {
+                in_n += 1;
+                in_red += red as u32;
+            } else if d < outer {
+                ring_n += 1;
+                ring_red += red as u32;
+            }
+        }
+    }
+    in_n > 0 && in_red >= 3 && in_red as f32 >= in_n as f32 * 0.01 && (in_red as f32) <= in_n as f32 * 0.5 && ring_red as f32 <= ring_n.max(1) as f32 * 0.2
+}
+
 pub fn any(eyes: &[RedEye]) -> bool {
     !eyes.is_empty()
 }
@@ -113,6 +138,27 @@ mod tests {
     }
     fn eye(x: f32, y: f32, size: f32, darken: f32) -> RedEye {
         RedEye { id: "e".into(), x, y, size, darken }
+    }
+
+    #[test]
+    fn only_an_eye_with_a_compact_red_pupil_looks_red() {
+        // a red pupil in the middle of the eye: yes
+        assert!(looks_red(&face(200, 200, 100.0, 100.0, 5.0), 100.0, 100.0, 14.0));
+        // plain skin, a pupil that is not red, and a tiny speck: no
+        assert!(!looks_red(&face(200, 200, 100.0, 100.0, 0.0), 100.0, 100.0, 14.0));
+        assert!(!looks_red(&face(200, 200, 100.0, 100.0, 0.8), 100.0, 100.0, 14.0));
+        // red everywhere (a red cloth or sign under a face that is not a face): no
+        assert!(!looks_red(&ImageBuffer::from_pixel(200, 200, Rgb(PUPIL)), 100.0, 100.0, 14.0));
+        // a red pupil with a red patch running on outside the eye: no
+        let mut sign = face(200, 200, 100.0, 100.0, 5.0);
+        for y in 0..200 {
+            for x in 118..200 {
+                sign.put_pixel(x, y, Rgb(PUPIL));
+            }
+        }
+        assert!(!looks_red(&sign, 100.0, 100.0, 14.0));
+        // near the edge of the picture is fine
+        assert!(looks_red(&face(200, 200, 4.0, 4.0, 4.0), 4.0, 4.0, 14.0));
     }
 
     #[test]

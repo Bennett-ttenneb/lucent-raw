@@ -141,6 +141,7 @@ export const tauriApi: Api = {
   importList: (source, subfolders) => call('import_list', { source, subfolders: subfolders ?? true }),
   metadataValues: () => call('metadata_values'),
   portraitDetect: (id, recipe) => call('portrait_detect', { id, recipe }),
+  redEyesFind: (id, recipe) => call('redeye_find', { id, recipe }),
   importThumbUrl: (path) => `${THUMB}/source?p=${encodeURIComponent(path)}`,
   importRun: (source, mode, destination, files, options) => call('import_run', { source, mode, destination, files: files ?? null, options: options ?? null }),
   photoQuery: (query) => call('photo_query', { query }),

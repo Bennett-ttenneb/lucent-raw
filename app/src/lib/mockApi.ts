@@ -860,6 +860,11 @@ export function createMockApi(seedCount = 96, opts: MockOptions = {}): Api {
       faces: opts.noFaces ? [] : [layoutFace([0.28, 0.45], 1.5, 0.06), layoutFace([0.5, 0.4], 1.5, 0.06), layoutFace([0.74, 0.46], 1.5, 0.06)],
       aspect: 1.5,
     }),
+    // the stand-in has no pixels, so every eye of the three demo faces counts as red
+    redEyesFind: async () => {
+      const faces = opts.noFaces ? [] : [layoutFace([0.28, 0.45], 1.5, 0.06), layoutFace([0.5, 0.4], 1.5, 0.06), layoutFace([0.74, 0.46], 1.5, 0.06)]
+      return { eyes: faces.flatMap((f) => [f.leftEye, f.rightEye]), aspect: 1.5 }
+    },
     exportPreview: async (id, settings) => {
       if (opts.failPreview) throw new Error('This photo has no preview yet.')
       // a stand-in picture that says what the settings are, so a test can see them change

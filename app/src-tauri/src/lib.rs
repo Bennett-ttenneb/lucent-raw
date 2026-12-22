@@ -1806,17 +1806,45 @@ async fn portrait_detect(state: tauri::State<'_, AppState>, id: i64, recipe: Rec
     let dir = state.previews.lock().map_err(|_| "busy".to_string())?.clone();
     let st = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let r = recipe.sanitized();
-        let mut img = base_preview(&st, &dir, id)?.to_rgb8();
-        if !r.geometry.is_identity() {
-            img = geometry::apply_geometry(&img, &r.geometry);
-        }
-        if r.has_crop() {
-            img = develop::apply_crop(&img, &r.crop);
-        }
-        let mut found: Vec<portrait::Portrait> = faces::detect(&img)?.iter().map(|f| faces::to_portrait(f, img.width(), img.height())).collect();
-        found.sort_by(|a, b| a.face.cx.total_cmp(&b.face.cx));
-        Ok(DetectedFaces { aspect: img.width() as f32 / img.height() as f32, faces: found })
+        let (img, faces) = faces_in_preview(&st, &dir, id, &recipe)?;
+        Ok(DetectedFaces { aspect: img.width() as f32 / img.height() as f32, faces })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// The photo's preview as the picture is framed (lens corrections and crop done), and the faces found in it, left to right.
+fn faces_in_preview(st: &AppState, dir: &Path, id: i64, recipe: &Recipe) -> Result<(image::RgbImage, Vec<portrait::Portrait>), String> {
+    let r = recipe.sanitized();
+    let mut img = base_preview(st, dir, id)?.to_rgb8();
+    if !r.geometry.is_identity() {
+        img = geometry::apply_geometry(&img, &r.geometry);
+    }
+    if r.has_crop() {
+        img = develop::apply_crop(&img, &r.crop);
+    }
+    let mut found: Vec<portrait::Portrait> = faces::detect(&img)?.iter().map(|f| faces::to_portrait(f, img.width(), img.height())).collect();
+    found.sort_by(|a, b| a.face.cx.total_cmp(&b.face.cx));
+    Ok((img, found))
+}
+
+#[derive(serde::Serialize)]
+struct RedEyesFound {
+    eyes: Vec<portrait::Ellipse>,
+    aspect: f32,
+}
+
+/// The eyes in a photo that show a red pupil: the eye of every face found, kept only where the picture there is red like a red-eye. A
+/// face that is not a face, or an eye that is fine, gets no circle.
+#[tauri::command]
+async fn redeye_find(state: tauri::State<'_, AppState>, id: i64, recipe: Recipe) -> Result<RedEyesFound, String> {
+    let dir = state.previews.lock().map_err(|_| "busy".to_string())?.clone();
+    let st = state.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let (img, found) = faces_in_preview(&st, &dir, id, &recipe)?;
+        let (w, h, long) = (img.width() as f32, img.height() as f32, img.width().max(img.height()) as f32);
+        let eyes = found.iter().flat_map(|f| [f.left_eye, f.right_eye]).filter(|e| redeye::looks_red(&img, e.cx * w, e.cy * h, e.rx.max(e.ry) * long)).collect();
+        Ok(RedEyesFound { eyes, aspect: w / h })
     })
     .await
     .map_err(|e| e.to_string())?
@@ -3769,6 +3797,7 @@ pub fn run() {
             import_scan,
             import_list,
             portrait_detect,
+            redeye_find,
             export_preview,
             import_run,
             photo_query,

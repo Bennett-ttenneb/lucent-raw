@@ -2221,7 +2221,7 @@ test.describe('F05 develop: colour readout and the spots view', () => {
   const readout = (page: Page) => page.locator('.readout')
   const stage = async (page: Page) => (await page.locator('.stage').boundingBox())!
   const spots = (page: Page) => page.locator('section.panel', { has: page.getByRole('button', { name: 'Spot removal tool' }) })
-  const showSpots = (page: Page) => spots(page).getByRole('button', { name: 'Show spots', exact: true })
+  const showSpots = (page: Page) => spots(page).getByRole('button', { name: 'Show dust map', exact: true })
 
   test('RO1 the colour under the pointer is shown while it is over the picture, and goes when it leaves', async ({ page }) => {
     await openDevelop(page)
@@ -2250,7 +2250,7 @@ test.describe('F05 develop: colour readout and the spots view', () => {
     await expect(readout(page)).toHaveCount(0)
   })
 
-  test('SV1 Show spots turns the picture into a map of specks, and off puts the picture back', async ({ page }) => {
+  test('SV1 Show dust map turns the picture into a map of specks, and off puts the picture back', async ({ page }) => {
     await openRetouch(page)
     await expect(page.locator('canvas.spot-map')).toHaveCount(0)
     await expect(showSpots(page)).toHaveAttribute('aria-pressed', 'false')

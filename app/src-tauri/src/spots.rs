@@ -319,7 +319,7 @@ pub fn find_dust(img: &RgbImage) -> Vec<Dust> {
         }
         let (bw, bh) = ((maxx - minx + 1) as f32, (maxy - miny + 1) as f32);
         let on_border = minx == 0 || miny == 0 || maxx + 1 == w || maxy + 1 == h; // a patch cut by the picture edge is vignetting or a frame edge, not dust
-        if too_big || on_border || n < 5 || bw.max(bh) > max_diameter || bw.max(bh) / bw.min(bh) > 2.4 || (n as f32) / (bw * bh) < 0.4 {
+        if too_big || on_border || n < 5 || bw.max(bh) > max_diameter || bw.max(bh) / bw.min(bh) > 1.7 || (n as f32) / (bw * bh) < 0.55 {
             continue;
         }
         let (cx, cy) = ((sx / n as f64) as f32, (sy / n as f64) as f32);
@@ -355,6 +355,10 @@ pub fn find_dust(img: &RgbImage) -> Vec<Dust> {
         }
         out.push(Dust { x: (cx + 0.5) / w as f32, y: (cy + 0.5) / h as f32, size: ((bw.max(bh) * 2.2 + 4.0) / long).clamp(0.006, 0.06), strength: strength * (n as f32).sqrt() });
     }
+    // dust lands here and there; specks crowded together are a seam, a stitch or a pattern in the picture
+    let crowded: Vec<bool> = out.iter().enumerate().map(|(i, a)| out.iter().enumerate().any(|(j, b)| j != i && ((a.x - b.x) * w as f32).hypot((a.y - b.y) * h as f32) < 4.0 * a.size * long)).collect();
+    let mut keep = crowded.into_iter().map(|c| !c);
+    out.retain(|_| keep.next().unwrap_or(true));
     out.sort_by(|a, b| b.strength.partial_cmp(&a.strength).unwrap());
     out.truncate(MAX_SPOTS);
     out
@@ -398,6 +402,32 @@ mod tests {
         let clean = RgbImage::from_fn(w, h, |_, y| Rgb([(90.0 + 80.0 * y as f32 / h as f32) as u8; 3]));
         assert!(find_dust(&clean).is_empty());
         assert!(find_dust(&RgbImage::new(10, 10)).is_empty());
+    }
+
+    #[test]
+    fn specks_crowded_together_are_a_pattern_and_not_dust_but_a_lone_one_beside_them_still_is() {
+        let (w, h) = (1000u32, 600u32);
+        let mut img = RgbImage::from_fn(w, h, |_, y| Rgb([(90.0 + 80.0 * y as f32 / h as f32) as u8; 3]));
+        let mut dab = |cx: i32, cy: i32, r: i32| {
+            for dy in -r..=r {
+                for dx in -r..=r {
+                    if dx * dx + dy * dy <= r * r {
+                        let p = img.get_pixel_mut((cx + dx) as u32, (cy + dy) as u32);
+                        for k in 0..3 {
+                            p[k] = (p[k] as f32 * 0.55) as u8;
+                        }
+                    }
+                }
+            }
+        };
+        // three specks in a row 14 pixels apart, like stitching; one on its own far away
+        for cx in [300, 314, 328] {
+            dab(cx, 200, 4);
+        }
+        dab(700, 400, 4);
+        let found = find_dust(&img);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!((found[0].x * w as f32 - 700.0).abs() < 3.0);
     }
 
     fn spot(mode: SpotMode, x: f32, y: f32, sx: f32, sy: f32, size: f32) -> Spot {
