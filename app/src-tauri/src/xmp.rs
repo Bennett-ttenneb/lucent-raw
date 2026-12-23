@@ -294,6 +294,17 @@ pub fn crs_from_values(num: &dyn Fn(&str) -> Option<f32>, points: Vec<[f32; 2]>)
     c
 }
 
+/// The names of the `crs:` settings a preset file carries (attributes and elements), for telling what was left out.
+pub fn crs_names(xml: &str) -> Vec<String> {
+    let Ok(doc) = Document::parse_with_options(xml.trim_start_matches('\u{FEFF}'), ParsingOptions { allow_dtd: false, nodes_limit: 200_000, ..Default::default() }) else { return vec![] };
+    let mut out: Vec<String> = vec![];
+    for d in doc.descendants().filter(|n| n.is_element() && n.tag_name().namespace() == Some(NS_RDF) && n.tag_name().name() == "Description") {
+        out.extend(d.attributes().filter(|a| a.namespace() == Some(NS_CRS)).map(|a| a.name().to_string()));
+        out.extend(d.children().filter(|n| n.is_element() && n.tag_name().namespace() == Some(NS_CRS)).map(|n| n.tag_name().name().to_string()));
+    }
+    out
+}
+
 /// A preset's name from an `.xmp` preset (`crs:Name`), when it has one.
 pub fn preset_name(xml: &str) -> Option<String> {
     let doc = Document::parse_with_options(xml.trim_start_matches('\u{FEFF}'), ParsingOptions { allow_dtd: false, nodes_limit: 200_000, ..Default::default() }).ok()?;

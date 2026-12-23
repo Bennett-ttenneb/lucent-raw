@@ -207,6 +207,8 @@ export function menusFor(module: ModuleId, hasPhoto: boolean, hasCopied: boolean
   ]
 
   const help: MenuEntry[] = [
+    { label: 'Take the tour', run: () => useStore.setState({ tourOpen: true }) },
+    { label: 'Command palette', keys: 'Ctrl+K', run: () => useStore.setState({ paletteOpen: true }) },
     { label: 'Help and shortcuts', keys: '?', run: () => useStore.setState({ helpOpen: true }) },
     { label: 'Licence…', run: () => useStore.setState({ preferencesOpen: true }) },
     { label: 'Connect an AI assistant…', run: () => useStore.setState({ mcpOpen: true }), disabled: usePrefs.getState().hideAi ? 'The AI tools are hidden in Preferences' : undefined },

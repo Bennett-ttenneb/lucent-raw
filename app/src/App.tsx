@@ -13,6 +13,8 @@ import { CullDialog } from './components/Cull'
 import { ExportDialog, ImportDialog, RemoveDialog } from './components/Dialogs'
 import { JobTray } from './components/JobTray'
 import { HelpDialog } from './components/Help'
+import { CommandPalette } from './components/CommandPalette'
+import { Tour } from './components/Tour'
 import { Filmstrip, FilmstripBar } from './components/Filmstrip'
 import { Grid } from './components/Grid'
 import { DevelopLeft, DevelopRight, DevelopStage, RetouchRight } from './components/Develop'
@@ -79,6 +81,10 @@ function useShortcuts() {
       if (e.key === '?') {
         e.preventDefault()
         return useStore.setState({ helpOpen: true })
+      }
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        return useStore.setState({ paletteOpen: true })
       }
       if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key === "'" && (s.module === 'library' || s.module === 'develop' || s.module === 'retouch' || s.module === 'relight')) {
         e.preventDefault()
@@ -364,6 +370,8 @@ export default function App() {
       <SmartDialog />
       <AiConnectionDialog />
       <HelpDialog />
+      <CommandPalette />
+      <Tour />
       <RemoveDialog />
       <div className="toast-host" aria-live="polite" role="status">
         {toast && <div className={`toast ${toast.error ? 'bad' : ''}`}>{toast.text}</div>}

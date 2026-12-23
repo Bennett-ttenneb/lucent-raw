@@ -81,6 +81,8 @@ interface State {
   /** settings the Export dialog should start with the next time it opens (the Enlarge panel sets the size and the way) */
   exportPatch: Partial<import('./types').ExportSettings> | null
   helpOpen: boolean
+  paletteOpen: boolean
+  tourOpen: boolean
   loaded: boolean
 
   init(): Promise<void>
@@ -161,6 +163,8 @@ export const useStore = create<State>((set, get) => ({
   smartDialog: null,
   exportPatch: null,
   helpOpen: false,
+  paletteOpen: false,
+  tourOpen: false,
   loaded: false,
 
   set: (patch) => set(patch),
@@ -597,6 +601,10 @@ const libRedo: LibraryStep[] = []
 export const libraryUndoLabel = () => libUndo.at(-1)?.label ?? null
 export const libraryRedoLabel = () => libRedo.at(-1)?.label ?? null
 
+/** The same two labels as state, so the toolbar buttons follow the lists (the lists themselves are plain arrays). */
+export const useLibrarySteps = create<{ undo: string | null; redo: string | null }>(() => ({ undo: null, redo: null }))
+const syncSteps = () => useLibrarySteps.setState({ undo: libraryUndoLabel(), redo: libraryRedoLabel() })
+
 /** Keep what a rating, flag or label change replaced, so it can be taken back (the last 100 changes, this session). */
 function recordMarks(label: string, ids: number[], before: Record<number, unknown>, after: unknown, send: (ids: number[], v: unknown) => Promise<void>, key: 'rating' | 'flag' | 'label') {
   const groups = new Map<unknown, number[]>()
@@ -614,6 +622,7 @@ function recordMarks(label: string, ids: number[], before: Record<number, unknow
   libUndo.push({ label, undo: () => apply([...groups].map(([v, i]) => [i, v])), redo: () => apply([[ids, after]]) })
   if (libUndo.length > 100) libUndo.shift()
   libRedo.length = 0
+  syncSteps()
 }
 
 /**
@@ -635,6 +644,7 @@ export async function cullTidy(reject: number[], pick: number[], before: Record<
   libUndo.push({ label: 'Cull tidy-up', undo: () => apply([...back].map(([v, ids]) => [ids, v])), redo: () => apply(forward) })
   if (libUndo.length > 100) libUndo.shift()
   libRedo.length = 0
+  syncSteps()
 }
 
 export async function libraryUndo() {
@@ -647,6 +657,8 @@ export async function libraryUndo() {
   } catch (e) {
     useStore.getState().say((e as Error).message, true)
     void useStore.getState().reload()
+  } finally {
+    syncSteps()
   }
 }
 
@@ -660,6 +672,8 @@ export async function libraryRedo() {
   } catch (e) {
     useStore.getState().say((e as Error).message, true)
     void useStore.getState().reload()
+  } finally {
+    syncSteps()
   }
 }
 

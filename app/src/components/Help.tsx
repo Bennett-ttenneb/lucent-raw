@@ -21,6 +21,7 @@ export const SHORTCUTS: { title: string; items: Shortcut[] }[] = [
     title: 'Everywhere',
     items: [
       { keys: '?', what: 'Open or close this help' },
+      { keys: 'Ctrl+K', what: 'Command palette: type what you want to do and press Enter' },
       { keys: 'D', what: 'Open the selected photo in Develop' },
       { keys: "Ctrl+'", what: 'Make a virtual copy of the selected photos' },
       { keys: 'G', what: 'Back to the grid of photos' },

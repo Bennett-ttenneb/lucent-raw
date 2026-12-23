@@ -1245,7 +1245,7 @@ export function createMockApi(seedCount = 96, opts: MockOptions = {}): Api {
     presetImport: async () => {
       // pretend two files were chosen: a good one and one that is not a preset
       presets.push({ id: nextPreset++, name: 'Warm Glow', group: 'Imported', groups: ['tone'], recipe: { ...DEFAULT_RECIPE, exposure: 0.35 } })
-      return { imported: 1, failed: ['Broken.xmp: it has no Lightroom develop settings in it'] }
+      return { imported: 1, failed: ['Broken.xmp: it has no Lightroom develop settings in it'], leftOut: ['Warm Glow (GrainAmount, SplitToningShadowHue)'] }
     },
     presetRename: async (id, name) => {
       const p = presets.find((x) => x.id === id)

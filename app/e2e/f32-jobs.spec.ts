@@ -46,6 +46,7 @@ test.describe('F32 preset import', () => {
     await panel.getByRole('button', { name: 'Import presets' }).click()
     await expect(panel.getByText('Imported 1 preset.')).toBeVisible()
     await expect(panel.getByText(/Broken\.xmp: it has no Lightroom develop settings in it/)).toBeVisible()
+    await expect(panel.getByText(/left out: Warm Glow \(GrainAmount, SplitToningShadowHue\)/)).toBeVisible()
     await expect(panel.getByRole('group', { name: 'Imported' })).toBeVisible()
     await panel.getByRole('button', { name: 'Warm Glow', exact: true }).click()
     await expect(page.getByRole('slider', { name: 'Exposure' })).toHaveValue('0.35')

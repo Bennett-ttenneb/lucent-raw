@@ -13,6 +13,33 @@ pub struct Imported {
     pub name: String,
     pub groups: Vec<String>,
     pub recipe: Recipe,
+    /// settings the file has that Lucent Raw does not use, by the name Lightroom gives them (bookkeeping entries are not counted)
+    pub left_out: Vec<String>,
+}
+
+/// The settings that are taken, and entries that only describe the preset or the crop (which is left out on purpose).
+fn is_used_or_bookkeeping(k: &str) -> bool {
+    const USED: [&str; 12] = ["Exposure2012", "Contrast2012", "Highlights2012", "Shadows2012", "Whites2012", "Blacks2012", "Texture", "Clarity2012", "Dehaze", "Vibrance", "Saturation", "ToneCurvePV2012"];
+    const SKIP_PREFIX: [&str; 10] = ["Supports", "Version", "ProcessVersion", "Name", "UUID", "Group", "Cluster", "HasSettings", "Crop", "HasCrop"];
+    USED.contains(&k)
+        || ["HueAdjustment", "SaturationAdjustment", "LuminanceAdjustment"].iter().any(|p| k.starts_with(p) && ["Red", "Orange", "Yellow", "Green", "Aqua", "Blue", "Purple", "Magenta"].contains(&&k[p.len()..]))
+        || SKIP_PREFIX.iter().any(|p| k.starts_with(p))
+        || k.starts_with("ToneCurveName")
+        || k == "id" || k == "internalName" || k == "title" || k == "type" || k == "value" || k == "version" || k == "settings" || k == "Description" || k == "CameraModelRestriction"
+}
+
+fn left_out(names: impl Iterator<Item = String>) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    for n in names {
+        if n.is_empty() || is_used_or_bookkeeping(&n) {
+            continue;
+        }
+        let shown = n.trim_end_matches("2012").trim_end_matches("2010").to_string();
+        if !out.contains(&shown) {
+            out.push(shown);
+        }
+    }
+    out
 }
 
 /// A preset from a file's text. `ext` is the file's extension, `stem` its name without it (used when the preset has no name inside).
@@ -20,12 +47,17 @@ pub fn read(text: &str, ext: &str, stem: &str) -> Result<Imported, String> {
     if text.len() > MAX_BYTES {
         return Err("it is too big to be a preset".into());
     }
+    let mut names: Vec<String> = vec![];
     let (crs, name) = match ext.to_ascii_lowercase().as_str() {
         "xmp" => {
+            names = xmp::crs_names(text);
             let sc = xmp::parse(text)?;
             (sc.crs.ok_or("it has no Lightroom develop settings in it")?, xmp::preset_name(text))
         }
-        "lrtemplate" => lrtemplate(text)?,
+        "lrtemplate" => {
+            names = lrtemplate_keys(text);
+            lrtemplate(text)?
+        }
         _ => return Err("only .xmp and .lrtemplate presets can be imported".into()),
     };
     let mut crs = crs;
@@ -49,7 +81,30 @@ pub fn read(text: &str, ext: &str, stem: &str) -> Result<Imported, String> {
     }
     let recipe = crs.apply_to(&Recipe::default());
     let name = name.map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| stem.trim().to_string());
-    Ok(Imported { name: if name.is_empty() { "Imported preset".into() } else { name }, groups, recipe })
+    Ok(Imported { name: if name.is_empty() { "Imported preset".into() } else { name }, groups, recipe, left_out: left_out(names.into_iter()) })
+}
+
+/// Every `Key = value` name inside an `.lrtemplate`'s settings table.
+fn lrtemplate_keys(text: &str) -> Vec<String> {
+    let (mut in_settings, mut depth) = (false, 0i32);
+    let mut out = vec![];
+    for line in text.lines() {
+        let l = line.trim();
+        if !in_settings {
+            in_settings = l.starts_with("settings") && l.contains('{');
+            continue;
+        }
+        if depth == 0 {
+            if l.starts_with('}') {
+                break;
+            }
+            if let Some((k, _)) = l.split_once('=') {
+                out.push(k.trim().to_string());
+            }
+        }
+        depth += l.matches('{').count() as i32 - l.matches('}').count() as i32;
+    }
+    out
 }
 
 /// The Lua table of an `.lrtemplate`: `title = "…"` and, inside `settings = { … }`, lines such as `Exposure2012 = 0.5,`.
@@ -131,6 +186,16 @@ s = {
 	version = 0,
 }
 "#;
+
+    #[test]
+    fn what_a_preset_has_that_is_not_taken_is_listed_but_what_is_taken_is_not() {
+        let with_grain = LRT.replace("Vibrance = 12,", "Vibrance = 12,\n\t\t\tGrainAmount = 30,\n\t\t\tPostCropVignetteAmount = -20,");
+        let p = read(&with_grain, "lrtemplate", "file").unwrap();
+        assert_eq!(p.left_out, vec!["GrainAmount", "PostCropVignetteAmount", "WhiteBalance"]);
+        let xmp = r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:crs="http://ns.adobe.com/camera-raw-settings/1.0/" crs:Name="Moody" crs:Exposure2012="+0.5" crs:SplitToningShadowHue="220" crs:SupportsAmount="True" crs:Version="15.0"/></rdf:RDF></x:xmpmeta>"#;
+        let q = read(xmp, "xmp", "f").unwrap();
+        assert_eq!(q.left_out, vec!["SplitToningShadowHue"]);
+    }
 
     #[test]
     fn an_lrtemplate_gives_its_name_groups_and_settings() {

@@ -1232,7 +1232,7 @@ export interface Api {
   presetRename(id: number, name: string): Promise<void>
   presetDelete(id: number): Promise<void>
   /** Let the person choose Lightroom or Camera Raw preset files (.xmp, .lrtemplate) and take them in under "Imported"; null when they cancel. */
-  presetImport(): Promise<{ imported: number; failed: string[] } | null>
+  presetImport(): Promise<{ imported: number; failed: string[]; leftOut: string[] } | null>
   snapshotList(photoId: number): Promise<SnapshotRow[]>
   snapshotCreate(photoId: number, name: string, recipe: Recipe): Promise<number>
   snapshotDelete(id: number): Promise<void>

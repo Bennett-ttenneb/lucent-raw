@@ -6,7 +6,7 @@ import { SavedFilters } from './SavedFilters'
 import { fillStyle } from './SliderRow'
 import { api } from '../lib/api'
 import { Monogram, Wordmark } from './Logo'
-import { useStore, type ModuleId } from '../lib/store'
+import { libraryRedo, libraryUndo, useLibrarySteps, useStore, type ModuleId } from '../lib/store'
 import { useTheme } from '../lib/theme'
 import { LABELS, type Filters, type Label, type MetadataValues } from '../lib/types'
 
@@ -312,6 +312,8 @@ export function Toolbar() {
   const setFilters = useStore((s) => s.setFilters)
   const vo = useStore((s) => s.viewOptions)
   const setViewOptions = useStore((s) => s.setViewOptions)
+  const undoLabel = useLibrarySteps((s) => s.undo)
+  const redoLabel = useLibrarySteps((s) => s.redo)
   return (
     <div className="toolbar">
       <div className="seg" role="group" aria-label="View">
@@ -339,6 +341,14 @@ export function Toolbar() {
       <button className="btn sm" aria-pressed={filters.desc} onClick={() => void setFilters({ desc: !filters.desc })} title="Reverse the order">
         {filters.desc ? 'Newest first' : 'Oldest first'}
       </button>
+      <div className="tb-undo" role="group" aria-label="Undo">
+        <button type="button" className="btn sm" disabled={!undoLabel} onClick={() => void libraryUndo()} title={undoLabel ? `Undo ${undoLabel} (Ctrl+Z)` : 'Nothing to undo (Ctrl+Z)'}>
+          Undo
+        </button>
+        <button type="button" className="btn sm" disabled={!redoLabel} onClick={() => void libraryRedo()} title={redoLabel ? `Redo ${redoLabel} (Ctrl+Shift+Z)` : 'Nothing to redo (Ctrl+Shift+Z)'}>
+          Redo
+        </button>
+      </div>
       <span className="grow" />
       {view === 'grid' && (
         <details className="popover">

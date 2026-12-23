@@ -174,7 +174,8 @@ export function PresetsPanel() {
       if (!r) return
       await useDevelop.getState().loadPresets()
       const bad = r.failed.length > 0
-      setNote({ text: `Imported ${r.imported} ${r.imported === 1 ? 'preset' : 'presets'}.${bad ? ` Not imported: ${r.failed.join(' ')}` : ''}`, bad })
+      const left = r.leftOut.length > 0 ? ` Settings in the files that Lucent Raw does not have, so they were left out: ${r.leftOut.join('; ')}.` : ''
+      setNote({ text: `Imported ${r.imported} ${r.imported === 1 ? 'preset' : 'presets'}.${left}${bad ? ` Not imported: ${r.failed.join(' ')}` : ''}`, bad })
     } catch (e) {
       setNote({ text: (e as Error).message, bad: true })
     }

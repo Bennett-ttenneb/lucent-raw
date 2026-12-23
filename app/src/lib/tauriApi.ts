@@ -213,15 +213,18 @@ export const tauriApi: Api = {
     if (!r) return null
     let imported = 0
     const failed: string[] = []
+    const leftOut: string[] = []
     for (const path of Array.isArray(r) ? r : [r]) {
       try {
-        await call('preset_import', { path })
+        const p = await call<{ name: string; left_out: string[] }>('preset_import', { path })
+        const more = p.left_out.length - 8
+        if (p.left_out.length > 0) leftOut.push(`${p.name} (${p.left_out.slice(0, 8).join(', ')}${more > 0 ? ` and ${more} more` : ''})`)
         imported++
       } catch (e) {
         failed.push(`${path.split(/[\\/]/).pop()}: ${typeof e === 'string' ? e : (e as Error).message}`)
       }
     }
-    return { imported, failed }
+    return { imported, failed, leftOut }
   },
   presetCreate: (name, group, groups, recipe) => call('preset_create', { name, group, groups, recipe }),
   presetRename: (id, name) => call('preset_rename', { id, name }),

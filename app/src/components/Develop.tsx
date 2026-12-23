@@ -64,7 +64,8 @@ interface Shown {
 function useRendered(photoId: number | null, recipe: Recipe, saved: Recipe, showOriginal: boolean, version: number, zoom: ZoomState, hover: Recipe | null, overlayId: string | undefined, painting: boolean, framing: boolean, proof: { gamut: boolean; rev: number } | undefined) {
   const [shown, setShown] = useState<Shown | null>(null)
   const [failed, setFailed] = useState(false)
-  const loop = useRef({ busy: false, want: null as { url: string; win: Shown['win'] } | null, epoch: 0 })
+  const [slow, setSlow] = useState(false) // a redraw that is taking a while (a Fill the first time, a big picture), so it does not look stuck
+  const loop = useRef({ busy: false, want: null as { url: string; win: Shown['win'] } | null, epoch: 0, timer: undefined as ReturnType<typeof setTimeout> | undefined })
   // a preset under the pointer is shown as if applied (fitted view only), rendered small like a drag
   const previewing = !!hover && !zoom.on && !showOriginal
   const dragging = previewing || (!showOriginal && !recipesEqual(recipe, saved))
@@ -95,10 +96,14 @@ function useRendered(photoId: number | null, recipe: Recipe, saved: Recipe, show
       const epoch = st.epoch
       st.want = null
       st.busy = true
+      clearTimeout(st.timer)
+      st.timer = setTimeout(() => setSlow(true), 800)
       const img = new Image()
       img.crossOrigin = 'anonymous' // so the histogram can read the pixels
       const finish = (ok: boolean) => {
         st.busy = false
+        clearTimeout(st.timer)
+        setSlow(false)
         if (epoch === st.epoch) {
           if (ok) setShown({ url: target.url, img, win: target.win })
           setFailed(!ok)
@@ -112,7 +117,7 @@ function useRendered(photoId: number | null, recipe: Recipe, saved: Recipe, show
     pump()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [url])
-  return { shown, failed, win }
+  return { shown, failed, win, slow }
 }
 
 export function Histogram({ img }: { img: HTMLImageElement | null }) {
@@ -905,7 +910,7 @@ export function DevelopStage({ onImage }: { onImage: (img: HTMLImageElement | nu
   const proofGamut = useProof((s) => s.gamut)
   const proofRev = useProof((s) => s.rev)
   const proof = useMemo(() => (proofOn ? { gamut: proofGamut, rev: proofRev } : undefined), [proofOn, proofGamut, proofRev])
-  const { shown, failed } = useRendered(photoId, withPanelsOff(recipe, panelsOff), withPanelsOff(saved, panelsOff), showOriginal, version, zoom, hover && withPanelsOff(hover, panelsOff), showMask ? (selectedMask ?? undefined) : undefined, painting, cropEdit, proof)
+  const { shown, failed, slow } = useRendered(photoId, withPanelsOff(recipe, panelsOff), withPanelsOff(saved, panelsOff), showOriginal, version, zoom, hover && withPanelsOff(hover, panelsOff), showMask ? (selectedMask ?? undefined) : undefined, painting, cropEdit, proof)
   const compareView = useDevelop((s) => s.compareView)
   const objectTool = useDevelop((s) => s.objectTool)
   const comparing = compareView !== 'off' && !zoom.on && !cropEdit
@@ -1126,6 +1131,11 @@ export function DevelopStage({ onImage }: { onImage: (img: HTMLImageElement | nu
           </span>
         )}
         {zoomed && <span className="badge-before zoom-badge">100%</span>}
+        {slow && !failed && shown && (
+          <span className="badge-before wait" role="status">
+            Updating the picture…
+          </span>
+        )}
         {failed && shown && <span className="badge-before bad">Could not update the picture</span>}
       </div>
       <div className="toolbar dev-toolbar" role="toolbar" aria-label="Develop tools">

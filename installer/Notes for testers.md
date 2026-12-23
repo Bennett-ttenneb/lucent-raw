@@ -38,7 +38,16 @@ Thank you for trying Lucent Raw. This is an early version (0.1). It is a RAW pho
 - **Windows.** Windows 10 or 11, 64-bit, with Microsoft's WebView2 (already on Windows 11 and on up-to-date Windows 10).
 - **Linux.** 64-bit, with WebKitGTK 4.1 (the builds are made on Ubuntu 22.04, so use that or newer). Print and display profiles do not work on Linux.
 
-## New in this build (Beta 20)
+## New in this build (Beta 21)
+
+- **Command palette:** press **Ctrl+K**, type a few words (for example "export" or "rotate") and press Enter to run any menu command.
+- **A short tour** opens the first time the program starts with nothing saved, and again from Help > Take the tour. If you are updating from an older beta you may or may not see it.
+- **Undo and Redo buttons in the Library toolbar** (for ratings, flags and the Cull tidy-up). The keys Ctrl+Z and Ctrl+Shift+Z did this already.
+- **Importing a Lightroom preset now lists what it left out:** settings in the file that Lucent Raw does not have (grain, vignette and so on).
+- **"Updating the picture…"** shows in Develop when a redraw takes more than a moment (the first Fill, for example), so it does not look stuck.
+- Checked: Find dust catches dust-like specks that sit on a plain surround, and Relight at full strength leaves hair edges clean on a busy background. Not checked: any of the new items in the installed Windows build beyond the demo data, and Relight with two lights.
+
+## Before that (Beta 20)
 
 - **Undo now survives a trip to another tab.** Before, if you added a spot in Retouch, switched to Develop and came back, Undo was greyed out and the edit history was gone. Going between Develop, Retouch and Relight on the same photo now keeps it.
 - Checked in the real app: Clone (moving the source circle and the spot itself), and the opacity and feather sliders all behave. Not yet checked: Clone on a real camera photo.

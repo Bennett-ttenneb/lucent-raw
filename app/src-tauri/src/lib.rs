@@ -2782,6 +2782,8 @@ fn dcp_import(path: String) -> Result<DcpItem, String> {
 struct PresetImportOut {
     id: i64,
     name: String,
+    /// settings in the file that Lucent Raw does not use
+    left_out: Vec<String>,
 }
 
 /// Take a Lightroom or Camera Raw preset file (.xmp, .lrtemplate) into the presets, under "Imported". A name already used in that
@@ -2801,7 +2803,7 @@ fn preset_import(state: tauri::State<'_, AppState>, path: String) -> Result<Pres
             let name = if n == 1 { imp.name.clone() } else { format!("{} ({n})", imp.name) };
             match c.preset_create(&name, Some("Imported"), &imp.groups, &imp.recipe) {
                 Err(e) if e.contains("already exists") => continue,
-                Ok(id) => return Ok(PresetImportOut { id, name }),
+                Ok(id) => return Ok(PresetImportOut { id, name, left_out: imp.left_out.clone() }),
                 Err(e) => return Err(e),
             }
         }
