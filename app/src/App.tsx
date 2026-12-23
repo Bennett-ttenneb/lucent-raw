@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { FilterBar, ModuleBar, Toolbar } from './components/Bars'
 import { CatalogsDialog } from './components/Catalogs'
 import { MenuBar } from './components/MenuBar'
@@ -266,8 +266,15 @@ export default function App() {
     const watch = usePrefs.getState().watch
     if (watch) void api().watchSet(watch).catch(() => undefined) // the watched folder is looked at again
   }, [])
+  const lastModule = useRef(module)
   useEffect(() => {
-    if (module !== 'develop' && module !== 'retouch' && module !== 'relight') return
+    const was = lastModule.current
+    lastModule.current = module
+    const editing = (m: ModuleId) => m === 'develop' || m === 'retouch' || m === 'relight'
+    if (!editing(module)) return
+    // going across between the editing modules with the same photo keeps what is loaded, and with it the Undo list; coming from anywhere
+    // else (or onto another photo) loads it afresh, because it may have been changed meanwhile
+    if (editing(was) && useDevelop.getState().photoId === activePhotoId) return
     void useDevelop.getState().open(activePhotoId)
   }, [module, activePhotoId])
   useEffect(() => {

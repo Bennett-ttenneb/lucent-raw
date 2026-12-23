@@ -38,7 +38,12 @@ Thank you for trying Lucent Raw. This is an early version (0.1). It is a RAW pho
 - **Windows.** Windows 10 or 11, 64-bit, with Microsoft's WebView2 (already on Windows 11 and on up-to-date Windows 10).
 - **Linux.** 64-bit, with WebKitGTK 4.1 (the builds are made on Ubuntu 22.04, so use that or newer). Print and display profiles do not work on Linux.
 
-## New in this build (Beta 19)
+## New in this build (Beta 20)
+
+- **Undo now survives a trip to another tab.** Before, if you added a spot in Retouch, switched to Develop and came back, Undo was greyed out and the edit history was gone. Going between Develop, Retouch and Relight on the same photo now keeps it.
+- Checked in the real app: Clone (moving the source circle and the spot itself), and the opacity and feather sliders all behave. Not yet checked: Clone on a real camera photo.
+
+## Before that (Beta 19)
 
 Fixes to the Retouch tab, found by testing it on real photos:
 

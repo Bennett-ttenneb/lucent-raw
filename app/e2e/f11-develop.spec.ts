@@ -930,6 +930,20 @@ test.describe('F07 spot removal', () => {
   }
   const dot = (page: Page, what: RegExp) => page.getByRole('button', { name: what })
 
+  test('F07-S1b Undo still undoes a spot after going across to Develop and back', async ({ page }) => {
+    await openRetouch(page)
+    await tool(page).click()
+    await clickPicture(page, 0.3, 0.5)
+    await expect(list(page).getByRole('listitem')).toHaveCount(1)
+    await page.getByRole('tab', { name: 'Develop' }).click()
+    await expect(page.getByRole('complementary', { name: 'Develop controls' })).not.toHaveAttribute('aria-busy', 'true')
+    await page.getByRole('tab', { name: 'Retouch' }).click()
+    await expect(page.getByRole('complementary', { name: 'Retouch controls' })).not.toHaveAttribute('aria-busy', 'true')
+    await expect(list(page).getByRole('listitem')).toHaveCount(1)
+    await page.getByRole('button', { name: 'Undo', exact: true }).first().click()
+    await expect(page.getByText('No spots yet')).toBeVisible()
+  })
+
   test('F07-S1 with the tool on, a click on the picture adds a spot, selects it and records history', async ({ page }) => {
     await openRetouch(page)
     await expect(panel(page).getByText('No spots yet')).toBeVisible()
