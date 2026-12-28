@@ -257,3 +257,18 @@ test.describe('F02 first-run tour', () => {
     expect(r.violations).toEqual([])
   })
 })
+
+test.describe('F02 the Library remembers how it was left', () => {
+  test('LV1 sort order, its direction and the thumbnail size come back after a restart', async ({ page }) => {
+    await open(page)
+    await page.getByLabel('Sort').selectOption('name')
+    await page.getByRole('button', { name: 'Oldest first' }).click()
+    await expect(page.getByRole('button', { name: 'Newest first' })).toBeVisible()
+    await page.getByRole('slider', { name: 'Thumbnail size' }).fill('260')
+    await page.reload()
+    await expect(page.getByRole('grid', { name: /photos/ })).toBeVisible()
+    await expect(page.getByLabel('Sort')).toHaveValue('name')
+    await expect(page.getByRole('button', { name: 'Newest first' })).toBeVisible()
+    await expect(page.getByRole('slider', { name: 'Thumbnail size' })).toHaveValue('260')
+  })
+})

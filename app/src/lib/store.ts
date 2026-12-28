@@ -126,8 +126,27 @@ interface State {
 const inflight = new Set<string>()
 let toastId = 0
 
+const LIBRARY_KEY = 'lucent.libraryView'
+/** How the Library was last left: thumbnail size, sort order and its direction (the filters themselves start clear each time). */
+function loadLibraryView(): { thumbSize: number; sort: Filters['sort']; desc: boolean } {
+  try {
+    const r = JSON.parse(localStorage.getItem(LIBRARY_KEY) ?? 'null')
+    if (r && typeof r === 'object') {
+      return {
+        thumbSize: typeof r.thumbSize === 'number' && r.thumbSize >= 90 && r.thumbSize <= 360 ? r.thumbSize : 180,
+        sort: r.sort === 'name' || r.sort === 'rating' || r.sort === 'capture' ? r.sort : DEFAULT_FILTERS.sort,
+        desc: r.desc === true,
+      }
+    }
+  } catch {
+    /* storage unavailable or corrupt: use defaults */
+  }
+  return { thumbSize: 180, sort: DEFAULT_FILTERS.sort, desc: DEFAULT_FILTERS.desc }
+}
+const lastView = loadLibraryView()
+
 export const useStore = create<State>((set, get) => ({
-  filters: DEFAULT_FILTERS,
+  filters: { ...DEFAULT_FILTERS, sort: lastView.sort, desc: lastView.desc },
   total: 0,
   pages: {},
   gen: 0,
@@ -137,7 +156,7 @@ export const useStore = create<State>((set, get) => ({
   module: 'library',
   view: 'grid',
   compareSelect: null,
-  thumbSize: 180,
+  thumbSize: lastView.thumbSize,
   cols: 6,
   folders: [],
   collections: [],
@@ -697,3 +716,12 @@ export async function refreshCollections() {
 
 /** The cache-busting key for a photo's pictures: any import or edit that changes them changes the key. */
 export const usePreviewKey = (id: number) => useStore((s) => `${s.previewVersion}.${s.photoVersion[id] ?? 0}`)
+
+useStore.subscribe((s, p) => {
+  if (s.thumbSize === p.thumbSize && s.filters.sort === p.filters.sort && s.filters.desc === p.filters.desc) return
+  try {
+    localStorage.setItem(LIBRARY_KEY, JSON.stringify({ thumbSize: s.thumbSize, sort: s.filters.sort, desc: s.filters.desc }))
+  } catch {
+    /* blocked storage: the choice lasts for this session */
+  }
+})

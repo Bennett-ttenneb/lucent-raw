@@ -606,6 +606,8 @@ export interface ExportSettings {
   colourSpace: ColourSpace
   /** bits a colour in the file; 16 only for PNG and TIFF */
   bitDepth: 8 | 16
+  /** the unedited picture and the edited one side by side, labelled (8-bit files only) */
+  beforeAfter: boolean
   nameTemplate: string
   sharpen: SharpenFor
   watermark: ExportWatermark

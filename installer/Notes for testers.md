@@ -38,7 +38,13 @@ Thank you for trying Lucent Raw. This is an early version (0.1). It is a RAW pho
 - **Windows.** Windows 10 or 11, 64-bit, with Microsoft's WebView2 (already on Windows 11 and on up-to-date Windows 10).
 - **Linux.** 64-bit, with WebKitGTK 4.1 (the builds are made on Ubuntu 22.04, so use that or newer). Print and display profiles do not work on Linux.
 
-## New in this build (Beta 21)
+## New in this build (Beta 22)
+
+- **Before and after export.** In Export there is a new tick box, "Before and after side by side". Each photo is saved as one picture with the unedited photo on the left and the edited one on the right, labelled. It is not offered for DNG, original files or 16 bit, and a photo with no edits is exported as it is. The preview shows the edited photo only.
+- **The Library remembers how you left it.** Thumbnail size, sort order and direction come back after you close and open the program. Filters still start clear.
+- **The first-run tour** no longer shows for people who already used an earlier beta.
+
+## Before that (Beta 21)
 
 - **Command palette:** press **Ctrl+K**, type a few words (for example "export" or "rotate") and press Enter to run any menu command.
 - **A short tour** opens the first time the program starts with nothing saved, and again from Help > Take the tour. If you are updating from an older beta you may or may not see it.

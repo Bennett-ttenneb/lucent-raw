@@ -284,11 +284,13 @@ pub struct ExportSettings {
     pub canvas_colour: [u8; 3],
     /// 8 or 16 bits a colour. 16 is for PNG and TIFF only (see `ExportSettings::sanitized`).
     pub bit_depth: u8,
+    /// Save the unedited picture and the edited one side by side in one image, labelled Before and After (8-bit files only).
+    pub before_after: bool,
 }
 
 impl Default for ExportSettings {
     fn default() -> Self {
-        ExportSettings { format: Format::Jpeg, quality: 85, long_edge: 2048, size_mode: SizeMode::LongEdge, width: 2048, height: 2048, percent: 50.0, megapixels: 4.0, dpi: 300, colour_space: "srgb".into(), name_template: "{name}".into(), sharpen: Sharpen::None, watermark: Watermark::default(), border: Border::default(), enlarge: Enlarge::None, camera_info: true, metadata: "none".into(), canvas_w: 0, canvas_h: 0, canvas_fit: "crop".into(), canvas_colour: [0, 0, 0], bit_depth: 8 }
+        ExportSettings { format: Format::Jpeg, quality: 85, long_edge: 2048, size_mode: SizeMode::LongEdge, width: 2048, height: 2048, percent: 50.0, megapixels: 4.0, dpi: 300, colour_space: "srgb".into(), name_template: "{name}".into(), sharpen: Sharpen::None, watermark: Watermark::default(), border: Border::default(), enlarge: Enlarge::None, camera_info: true, metadata: "none".into(), canvas_w: 0, canvas_h: 0, canvas_fit: "crop".into(), canvas_colour: [0, 0, 0], bit_depth: 8, before_after: false }
     }
 }
 
@@ -341,6 +343,7 @@ impl ExportSettings {
         s.width = s.width.min(20000);
         s.height = s.height.min(20000);
         s.bit_depth = if s.bit_depth == 16 && matches!(s.format, Format::Png | Format::Tiff) { 16 } else { 8 };
+        s.before_after = s.before_after && s.bit_depth == 8;
         s.canvas_w = s.canvas_w.min(10000);
         s.canvas_h = s.canvas_h.min(10000);
         if s.canvas_fit != "pad" {
@@ -717,6 +720,21 @@ pub fn add_border(img: &RgbImage, b: &Border, meta: &Meta) -> Result<RgbImage, S
     Ok(out)
 }
 
+/// The unedited picture beside the edited one (made the same height), with a small dark gap and the words Before and After.
+fn side_by_side(before: &RgbImage, mut after: RgbImage) -> RgbImage {
+    let h = after.height();
+    let mut before = if before.height() == h { before.clone() } else { image::imageops::resize(before, ((before.width() as f32 * h as f32 / before.height() as f32).round() as u32).max(1), h, image::imageops::FilterType::CatmullRom) };
+    let label = |text: &str| Watermark { kind: WatermarkKind::Text, text: text.into(), anchor: Anchor::TopLeft, size: 3.5, opacity: 90.0, margin: 2.0, colour: [255, 255, 255], shadow: true, ..Watermark::default() };
+    // a label that cannot be drawn must not lose the export: the picture is then simply without words
+    let _ = apply_watermark(&mut before, &label("Before"));
+    let _ = apply_watermark(&mut after, &label("After"));
+    let gap = (h / 100).max(4);
+    let mut out = RgbImage::from_pixel(before.width() + gap + after.width(), h, image::Rgb([24, 24, 24]));
+    image::imageops::replace(&mut out, &before, 0, 0);
+    image::imageops::replace(&mut out, &after, (before.width() + gap) as i64, 0);
+    out
+}
+
 /// Sharpening, watermark and border for a picture that is already edited and sized.
 pub fn finish(img: RgbImage, meta: &Meta, s: &ExportSettings) -> Result<RgbImage, String> {
     let mut img = sharpen_output(&img, s.sharpen);
@@ -1066,6 +1084,13 @@ pub fn export_photo_from(pixels: &Path, src: &Path, dest_dir: &Path, recipe: Opt
         let picture = picture.to_rgb8();
         // the edits are done at the picture's own size; a picture that is shorter than the size asked for is made bigger now
         let picture = upscale::enlarge(picture, long_edge, s.enlarge, progress)?;
+        // a photo with no edits (or all of them taken off again) has nothing to compare, so it comes out as it is
+        let picture = if s.before_after && recipe.is_some_and(|r| *r != Recipe::default()) {
+            let (before, _) = media::edited_picture_with(pixels, &|w, h| export_long_edge(&s, w, h), None)?;
+            side_by_side(&before.to_rgb8(), picture)
+        } else {
+            picture
+        };
         let finished = finish(picture, &meta, &s)?;
         path = media::unique_path(dest_dir, &expand_name(&s.name_template, src, &meta, seq), s.format.extension());
         let (rgb, icc) = colour::for_export(&finished, space)?;
@@ -1868,13 +1893,14 @@ mod tests {
     /// The same literal is in the page's tests (exportSettings.test.ts): the page and the core must agree on the starting settings.
     #[test]
     fn the_starting_settings_are_the_ones_the_page_starts_with() {
-        let expected = serde_json::json!({
+        let mut expected = serde_json::json!({
             "format": "jpeg", "quality": 85, "longEdge": 2048, "sizeMode": "longEdge", "width": 2048, "height": 2048, "percent": 50.0, "megapixels": 4.0, "dpi": 300, "colourSpace": "srgb", "bitDepth": 8, "nameTemplate": "{name}", "sharpen": "none", "enlarge": "none", "cameraInfo": true, "metadata": "none", "canvasW": 0, "canvasH": 0, "canvasFit": "crop", "canvasColour": [0, 0, 0],
             "watermark": { "kind": "none", "text": "© Your name", "imagePath": "", "anchor": "bottomRight", "size": 3.0, "opacity": 70.0, "margin": 2.0, "colour": [255, 255, 255], "shadow": true },
             "border": { "enabled": false, "width": 4.0, "colour": [255, 255, 255],
                 "caption": { "show": false, "camera": true, "lens": true, "focal": true, "aperture": true, "shutter": true, "iso": true, "date": false, "note": "", "layout": "grouped", "separator": "dot", "spacing": 2, "weight": "regular", "size": 1.6_f32 },
                 "captionColour": null }
         });
+        expected["beforeAfter"] = serde_json::json!(false); // added apart: the literal above is at the macro's recursion limit
         assert_eq!(serde_json::to_value(ExportSettings::default()).unwrap(), expected);
     }
 
@@ -1935,5 +1961,41 @@ mod tests {
         let s: ExportSettings = serde_json::from_str(r#"{"quality":70}"#).unwrap();
         assert!(s.camera_info && s.quality == 70);
         assert!(serde_json::to_string(&ExportSettings::default()).unwrap().contains("\"cameraInfo\":true"));
+    }
+
+    #[test]
+    fn before_and_after_are_side_by_side_at_one_height_and_only_for_8_bit() {
+        let before = RgbImage::from_pixel(300, 100, Rgb([200, 0, 0]));
+        let after = RgbImage::from_pixel(150, 200, Rgb([0, 0, 200]));
+        let out = side_by_side(&before, after);
+        assert_eq!(out.height(), 200);
+        // the unedited picture was scaled up to the edited one's height: 600 wide, a gap of 4 (2 percent of 200 is under the minimum), then 150
+        assert_eq!(out.width(), 600 + 4 + 150);
+        assert_eq!(out.get_pixel(300, 150).0, [200, 0, 0]);
+        assert_eq!(out.get_pixel(602, 100).0, [24, 24, 24]);
+        assert_eq!(out.get_pixel(700, 150).0, [0, 0, 200]);
+        let on = |bit_depth| ExportSettings { format: Format::Png, bit_depth, before_after: true, ..ExportSettings::default() }.sanitized().before_after;
+        assert!(on(8));
+        assert!(!on(16));
+    }
+
+    #[test]
+    fn a_full_export_with_before_and_after_is_wider_than_one_without_and_an_unedited_photo_is_left_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = source_photo(dir.path(), "p.jpg", 1600, 900);
+        let out = tempfile::tempdir().unwrap();
+        let mut edited = Recipe::default();
+        edited.exposure = 1.0;
+        let size = |recipe: Option<&Recipe>, before_after: bool| {
+            let s = ExportSettings { format: Format::Png, size_mode: SizeMode::LongEdge, long_edge: 800, before_after, ..ExportSettings::default() };
+            image::image_dimensions(export_photo(&src, out.path(), recipe, &s, 1).unwrap()).unwrap()
+        };
+        let (w, h) = size(Some(&edited), false);
+        assert_eq!((w, h), (800, 450));
+        let (bw, bh) = size(Some(&edited), true);
+        assert_eq!(bh, 450);
+        assert_eq!(bw, 800 + 800 + 4);
+        assert_eq!(size(Some(&Recipe::default()), true), (800, 450), "no edits, so nothing to compare");
+        assert_eq!(size(None, true), (800, 450));
     }
 }

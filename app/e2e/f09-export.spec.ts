@@ -30,6 +30,24 @@ test.describe('F09 export', () => {
     await expect(dlg.getByText('Only JPEG files can carry them here.')).toBeVisible()
   })
 
+  test('F09-H4 before and after side by side is off by default, can be switched on, and is not offered for DNG or 16 bit', async ({ page }) => {
+    await open(page)
+    await cells(page).first().click()
+    await page.getByRole('button', { name: 'Export…' }).click()
+    const dlg = page.getByRole('dialog', { name: 'Export photos' })
+    const ba = dlg.getByRole('checkbox', { name: 'Before and after side by side' })
+    await expect(ba).not.toBeChecked()
+    await ba.check()
+    await expect(ba).toBeChecked()
+    await dlg.getByLabel('Format').selectOption('png')
+    await dlg.getByLabel('Bits per colour').selectOption('16')
+    await expect(ba).toBeDisabled()
+    await dlg.getByLabel('Bits per colour').selectOption('8')
+    await expect(ba).toBeEnabled()
+    await dlg.getByLabel('Format').selectOption('dng')
+    await expect(ba).toBeDisabled()
+  })
+
   test('F09-H2 export a multi-selection', async ({ page }) => {
     await open(page)
     await cells(page).nth(0).click()

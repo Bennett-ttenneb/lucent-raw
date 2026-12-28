@@ -456,6 +456,14 @@ export function ExportDialog() {
             {lossless ? 'Only JPEG files can carry them here.' : 'Camera, lens, exposure and when it was taken. Where the photo was taken is never copied.'}
           </p>
           <div className="field-row">
+            <label className="check">
+              <input type="checkbox" checked={settings.beforeAfter} disabled={busy || settings.format === 'dng' || settings.format === 'original' || settings.bitDepth === 16} onChange={(e) => set({ beforeAfter: e.target.checked })} aria-describedby="beforeafter-h" /> Before and after side by side
+            </label>
+          </div>
+          <p id="beforeafter-h" className="hint">
+            One picture per photo with the unedited photo on the left and the edited one on the right, labelled. Not for DNG, original files or 16 bit. The preview shows the edited photo only, and photos without edits come out as they are.
+          </p>
+          <div className="field-row">
             <label className="lbl" htmlFor="meta-level">
               Details in the file
             </label>

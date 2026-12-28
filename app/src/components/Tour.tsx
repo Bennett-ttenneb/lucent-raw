@@ -30,7 +30,7 @@ export function Tour() {
     const real = '__TAURI_INTERNALS__' in window || new URLSearchParams(location.search).get('tour') === '1'
     let fresh = false
     try {
-      fresh = !Object.keys(localStorage).some((k) => k.startsWith('lucent.'))
+      fresh = !Object.keys(localStorage).some((k) => k.startsWith('lucent.') || k.startsWith('penumbra.'))
     } catch {
       /* no storage: no tour */
     }
