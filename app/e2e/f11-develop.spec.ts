@@ -2562,3 +2562,30 @@ test.describe('F06 masks: select automatically', () => {
     expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id + ': ' + v.nodes.map((n) => n.target.join(' ')).join(' | '))).toEqual([])
   })
 })
+
+test.describe('F05 develop: tools in the command palette', () => {
+  test('CP3 Ctrl+K offers the tools only while editing, adds a mask from Develop, and turns the spot tool on from Retouch and from Develop', async ({ page }) => {
+    await open(page)
+    await pick(page, 0)
+    await page.keyboard.press('Control+k')
+    const dlg = page.getByRole('dialog', { name: 'Command palette' })
+    await dlg.getByRole('combobox').fill('radial mask')
+    await expect(dlg.getByRole('option')).toHaveCount(0) // the Library has no tools
+    await page.keyboard.press('Escape')
+
+    await page.getByRole('tab', { name: 'Develop' }).click()
+    await expect(page.getByRole('complementary', { name: 'Develop controls' })).not.toHaveAttribute('aria-busy', 'true')
+    await page.keyboard.press('Control+k')
+    await dlg.getByRole('combobox').fill('radial mask')
+    await expect(dlg.getByRole('option')).toHaveCount(1)
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('list', { name: 'Masks' }).getByRole('listitem')).toHaveCount(1)
+
+    // from Develop to the Retouch tool: the module changes and then the tool is on
+    await page.keyboard.press('Control+k')
+    await dlg.getByRole('combobox').fill('spot removal')
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('tab', { name: 'Retouch' })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByRole('button', { name: 'Spot removal tool' })).toHaveAttribute('aria-pressed', 'true')
+  })
+})

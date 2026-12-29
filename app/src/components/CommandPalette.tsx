@@ -1,8 +1,28 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useDevelop } from '../lib/develop'
+import { MASK_TYPE_LABEL, useDevelop, type MaskType } from '../lib/develop'
 import { menusFor } from '../lib/menus'
-import { useStore } from '../lib/store'
+import { useStore, type ModuleId } from '../lib/store'
 import { Dialog } from './Primitives'
+
+/** Tools are not in the menus. They are offered while a photo is open for editing; one that lives in another editing module goes there first
+ *  (the same photo stays loaded), and the tool is switched on after the module has changed, because a module change switches tools off. */
+function toolCommands(module: ModuleId): { menu: string; label: string; run: () => void; keys?: string; disabled?: string }[] {
+  if (module !== 'develop' && module !== 'retouch' && module !== 'relight') return []
+  const dev = () => useDevelop.getState()
+  const at = (m: ModuleId, then: () => void) => () => {
+    if (useStore.getState().module === m) return then()
+    useStore.setState({ module: m })
+    setTimeout(then, 150)
+  }
+  const masks = (['linear', 'radial', 'brush', 'luminance', 'colour'] as MaskType[]).map((t) => ({ menu: 'Tools', label: `Add a ${MASK_TYPE_LABEL[t].toLowerCase()} mask`, run: at('develop', () => void dev().addMask(t)) }))
+  return [
+    ...masks,
+    { menu: 'Tools', label: 'Straighten tool', run: at('develop', () => dev().setStraightenTool(true)) },
+    { menu: 'Tools', label: 'Spot removal tool', run: at('retouch', () => dev().setSpotTool(true)) },
+    { menu: 'Tools', label: 'Red eye tool', run: at('retouch', () => dev().setRedEyeTool(true)) },
+    { menu: 'Tools', label: 'Portrait tool', run: at('retouch', () => dev().setPortraitTool(true)) },
+  ]
+}
 
 /** Ctrl+K: every command of the menu bar in one list, found by typing a few of its words. Arrow keys move, Enter runs, Escape closes. */
 export function CommandPalette() {
@@ -16,7 +36,7 @@ export function CommandPalette() {
   const close = () => useStore.setState({ paletteOpen: false })
 
   const all = useMemo(
-    () => (open ? menusFor(module, hasPhoto, hasCopied).flatMap((m) => m.items.flatMap((i) => (i === 'line' ? [] : [{ ...i, menu: m.title }]))) : []),
+    () => (open ? [...menusFor(module, hasPhoto, hasCopied).flatMap((m) => m.items.flatMap((i) => (i === 'line' ? [] : [{ ...i, menu: m.title }]))), ...(hasPhoto ? toolCommands(module) : [])] : []),
     [open, module, hasPhoto, hasCopied],
   )
   const shown = useMemo(() => {
@@ -69,7 +89,7 @@ export function CommandPalette() {
       />
       {shown.length === 0 ? (
         <p className="hint" role="status">
-          Nothing in the menus matches that.
+          Nothing matches that.
         </p>
       ) : (
         <ul id="palette-list" ref={list} role="listbox" aria-label="Commands" className="palette-list">

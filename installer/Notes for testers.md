@@ -38,7 +38,11 @@ Thank you for trying Lucent Raw. This is an early version (0.1). It is a RAW pho
 - **Windows.** Windows 10 or 11, 64-bit, with Microsoft's WebView2 (already on Windows 11 and on up-to-date Windows 10).
 - **Linux.** 64-bit, with WebKitGTK 4.1 (the builds are made on Ubuntu 22.04, so use that or newer). Print and display profiles do not work on Linux.
 
-## New in this build (Beta 22)
+## New in this build (Beta 23)
+
+- **Tools in the Ctrl+K palette.** While a photo is open for editing, Ctrl+K also finds the tools: add a linear, radial, brush, luminance or colour mask, and the Straighten, Spot removal, Red eye and Portrait tools. A tool that lives in another module takes you there first.
+
+## Before that (Beta 22)
 
 - **Before and after export.** In Export there is a new tick box, "Before and after side by side". Each photo is saved as one picture with the unedited photo on the left and the edited one on the right, labelled. It is not offered for DNG, original files or 16 bit, and a photo with no edits is exported as it is. The preview shows the edited photo only.
 - **The Library remembers how you left it.** Thumbnail size, sort order and direction come back after you close and open the program. Filters still start clear.

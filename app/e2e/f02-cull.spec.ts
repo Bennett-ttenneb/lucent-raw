@@ -216,7 +216,7 @@ test.describe('F02 command palette', () => {
     await page.keyboard.press('Control+k')
     await expect(dlg).toBeVisible()
     await dlg.getByRole('combobox').fill('zzzzqq')
-    await expect(dlg.getByText('Nothing in the menus matches that.')).toBeVisible()
+    await expect(dlg.getByText('Nothing matches that.')).toBeVisible()
     await page.keyboard.press('Escape')
     await expect(dlg).toBeHidden()
   })
