@@ -172,6 +172,8 @@ export function menusFor(module: ModuleId, hasPhoto: boolean, hasCopied: boolean
     view.push(
       { label: 'Before (show the original)', keys: '\\', run: () => dev().toggleOriginal() },
       { label: 'Show clipping', keys: 'J', run: () => dev().toggleClipping() },
+      { label: 'Zoom in', keys: 'Ctrl+wheel up', run: () => void dev().zoomStep(1), disabled: photoOnly },
+      { label: 'Zoom out', keys: 'Ctrl+wheel down', run: () => void dev().zoomStep(-1), disabled: photoOnly },
       { label: 'Compare with the original: side by side', keys: 'Y', run: () => dev().setCompareView('side') },
       { label: 'Compare with the original: split', run: () => dev().setCompareView('split') },
       { label: 'Compare with the original: off', run: () => dev().setCompareView('off') },
@@ -207,7 +209,9 @@ export function menusFor(module: ModuleId, hasPhoto: boolean, hasCopied: boolean
   ]
 
   const help: MenuEntry[] = [
+    { label: 'Get started', run: () => useStore.setState({ getStartedOpen: true }) },
     { label: 'Take the tour', run: () => useStore.setState({ tourOpen: true }) },
+    { label: "What's new", run: () => useStore.setState({ whatsNewOpen: true }) },
     { label: 'Command palette', keys: 'Ctrl+K', run: () => useStore.setState({ paletteOpen: true }) },
     { label: 'Help and shortcuts', keys: '?', run: () => useStore.setState({ helpOpen: true }) },
     { label: 'Licence…', run: () => useStore.setState({ preferencesOpen: true }) },

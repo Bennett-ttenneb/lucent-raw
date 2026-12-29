@@ -246,6 +246,47 @@ describe('1:1 in the store', () => {
     useDevelop.getState().zoomOut()
     expect(useDevelop.getState().zoom.on).toBe(false)
   })
+  it('the zoom steps through 50%, 100%, 200% and 400% and out of 50% to Fit, and a step out of Fit by itself goes to 50%', async () => {
+    reset()
+    await useDevelop.getState().open(1)
+    useDevelop.getState().setViewport(800, 600)
+    const level = () => useDevelop.getState().zoom.level
+    await useDevelop.getState().zoomStep(-1) // nothing to zoom out of
+    expect(useDevelop.getState().zoom.on).toBe(false)
+    await useDevelop.getState().zoomStep(1)
+    expect([useDevelop.getState().zoom.on, level()]).toEqual([true, 0.5])
+    for (const want of [1, 2, 4, 4]) {
+      await useDevelop.getState().zoomStep(1)
+      expect(level()).toBe(want)
+    }
+    for (const want of [2, 1, 0.5]) {
+      await useDevelop.getState().zoomStep(-1)
+      expect(level()).toBe(want)
+    }
+    await useDevelop.getState().zoomStep(-1)
+    expect(useDevelop.getState().zoom.on).toBe(false)
+    await useDevelop.getState().zoomIn() // a click or the Z key goes to 100%, whatever the last level was
+    expect(level()).toBe(1)
+  })
+  it('at 200% a drag moves the picture half as far, the view is half as big to clamp, and the point under the pointer stays put', async () => {
+    reset()
+    await useDevelop.getState().open(1)
+    useDevelop.getState().setViewport(800, 600)
+    await useDevelop.getState().zoomIn(0.5, 0.5)
+    useDevelop.getState().setZoomLevel(2)
+    let z = useDevelop.getState().zoom
+    expect([z.cx, z.cy]).toEqual([2000, 1333.5])
+    useDevelop.getState().panBy(100, 40)
+    z = useDevelop.getState().zoom
+    expect([z.cx, z.cy]).toEqual([2050, 1353.5])
+    useDevelop.getState().panBy(-99999, 99999)
+    z = useDevelop.getState().zoom
+    expect([z.cx, z.cy]).toEqual([200, 2667 - 150]) // the view is 400 by 300 picture pixels, so the centre stops 200 and 150 from the edges
+    // a point 200 screen pixels right of the middle stays where it is when going back to 100%
+    useDevelop.setState({ zoom: { ...useDevelop.getState().zoom, cx: 1000, cy: 1000 } })
+    useDevelop.getState().setZoomLevel(1, 200, 0)
+    expect(useDevelop.getState().zoom.cx).toBe(1000 + 200 / 2 - 200 / 1)
+  })
   it('panning does nothing when not zoomed, and a new photo starts fitted', async () => {
     reset()
     await useDevelop.getState().open(1)

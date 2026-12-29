@@ -300,8 +300,12 @@ export function clampCentre(cx: number, cy: number, W: number, H: number, vw: nu
   return [fit(cx, W, vw), fit(cy, H, vh)]
 }
 
+/** The magnifications the zoom steps through (1 is 100%, one picture pixel to one screen pixel). */
+export const ZOOM_LEVELS = [0.5, 1, 2, 4]
 export interface ZoomState {
   on: boolean
+  /** 0.5, 1, 2 or 4: how much the full-size picture is magnified; the viewport covers vw / level of its pixels */
+  level: number
   loading: boolean
   /** size of the full picture after the crop */
   width: number
@@ -316,7 +320,7 @@ export interface ZoomState {
   vh: number
 }
 
-export const NO_ZOOM: ZoomState = { on: false, loading: false, width: 0, height: 0, cx: 0, cy: 0, crop: null, vw: 800, vh: 600 }
+export const NO_ZOOM: ZoomState = { on: false, level: 1, loading: false, width: 0, height: 0, cx: 0, cy: 0, crop: null, vw: 800, vh: 600 }
 
 // ---- detail: sharpening and noise reduction -----------------------------------------------
 
@@ -647,8 +651,11 @@ interface DevelopStore {
   styleMany(ids: number[]): Promise<{ done: number; failed: string[] }>
   /** Let the core suggest a white balance (temperature and tint). */
   autoWhiteBalance(): Promise<void>
-  /** Go to 1:1, centred on a point of the picture given as fractions (0 to 1). */
-  zoomIn(fx?: number, fy?: number): Promise<void>
+  /** Go to 1:1 (or another level), centred on a point of the picture given as fractions (0 to 1). */
+  zoomIn(fx?: number, fy?: number, level?: number): Promise<void>
+  /** One step through the zoom levels, in or out; out of the smallest goes back to Fit. The point under the pointer (its offset from the middle of the stage, in device pixels) stays put. */
+  zoomStep(dir: 1 | -1, fx?: number, fy?: number, ox?: number, oy?: number): Promise<void>
+  setZoomLevel(level: number, ox?: number, oy?: number): void
   zoomOut(): void
   toggleZoom(): void
   /** Move the view by this many full-size pixels. */
@@ -1563,15 +1570,15 @@ export const useDevelop = create<DevelopStore>((set, get) => ({
     await applyAuto('Auto white balance', ['temperature', 'tint'])
   },
 
-  async zoomIn(fx = 0.5, fy = 0.5) {
+  async zoomIn(fx = 0.5, fy = 0.5, level = 1) {
     const { photoId, recipe, zoom } = get()
     if (photoId === null || zoom.loading) return
     set({ zoom: { ...zoom, loading: true }, error: null })
     try {
       const size = await api().zoomOpen(photoId, recipe)
       if (get().photoId !== photoId) return // moved on while the big picture was loading
-      const [cx, cy] = clampCentre(fx * size.width, fy * size.height, size.width, size.height, get().zoom.vw, get().zoom.vh)
-      set((s) => ({ zoom: { ...s.zoom, on: true, loading: false, width: size.width, height: size.height, cx, cy, crop: cropKey(recipe.crop, recipe.geometry) } }))
+      const [cx, cy] = clampCentre(fx * size.width, fy * size.height, size.width, size.height, get().zoom.vw / level, get().zoom.vh / level)
+      set((s) => ({ zoom: { ...s.zoom, on: true, level, loading: false, width: size.width, height: size.height, cx, cy, crop: cropKey(recipe.crop, recipe.geometry) } }))
     } catch (e) {
       if (get().photoId === photoId) set((s) => ({ zoom: { ...s.zoom, loading: false }, error: (e as Error).message }))
     }
@@ -1586,11 +1593,31 @@ export const useDevelop = create<DevelopStore>((set, get) => ({
     else void get().zoomIn()
   },
 
+  async zoomStep(dir, fx, fy, ox = 0, oy = 0) {
+    const z = get().zoom
+    if (z.loading) return
+    if (!z.on) return void (dir > 0 && (await get().zoomIn(fx, fy, ZOOM_LEVELS[0])))
+    const next = ZOOM_LEVELS[ZOOM_LEVELS.indexOf(z.level) + dir]
+    if (next === undefined) return void (dir < 0 && get().zoomOut())
+    get().setZoomLevel(next, ox, oy)
+  },
+
+  setZoomLevel(level, ox = 0, oy = 0) {
+    set((s) => {
+      const z = s.zoom
+      if (!z.on || level === z.level) return {}
+      // the point under the pointer stays under it
+      const [cx, cy] = clampCentre(z.cx + ox / z.level - ox / level, z.cy + oy / z.level - oy / level, z.width, z.height, z.vw / level, z.vh / level)
+      return { zoom: { ...z, level, cx, cy } }
+    })
+  },
+
   panBy(dx, dy) {
     set((s) => {
       const z = s.zoom
       if (!z.on) return {}
-      const [cx, cy] = clampCentre(z.cx + dx, z.cy + dy, z.width, z.height, z.vw, z.vh)
+      // dx and dy are screen pixels; at 200% one of them is half a picture pixel
+      const [cx, cy] = clampCentre(z.cx + dx / z.level, z.cy + dy / z.level, z.width, z.height, z.vw / z.level, z.vh / z.level)
       return { zoom: { ...z, cx, cy } }
     })
   },
@@ -1599,7 +1626,7 @@ export const useDevelop = create<DevelopStore>((set, get) => ({
     set((s) => {
       const z = s.zoom
       if (!z.on) return {}
-      const [cx, cy] = clampCentre(fx * z.width, fy * z.height, z.width, z.height, z.vw, z.vh)
+      const [cx, cy] = clampCentre(fx * z.width, fy * z.height, z.width, z.height, z.vw / z.level, z.vh / z.level)
       return { zoom: { ...z, cx, cy } }
     })
   },
@@ -1608,7 +1635,7 @@ export const useDevelop = create<DevelopStore>((set, get) => ({
     set((s) => {
       if (s.zoom.vw === vw && s.zoom.vh === vh) return {}
       const z = { ...s.zoom, vw, vh }
-      if (z.on) [z.cx, z.cy] = clampCentre(z.cx, z.cy, z.width, z.height, vw, vh)
+      if (z.on) [z.cx, z.cy] = clampCentre(z.cx, z.cy, z.width, z.height, vw / z.level, vh / z.level)
       return { zoom: z }
     })
   },

@@ -50,6 +50,7 @@ export const SHORTCUTS: { title: string; items: Shortcut[] }[] = [
       { keys: 'Ctrl+Z', what: 'Undo the last edit' },
       { keys: 'Ctrl+Shift+Z or Ctrl+Y', what: 'Redo' },
       { keys: 'Z', what: 'Zoom to 100% and back' },
+      { keys: 'Ctrl+wheel, or a pinch', what: 'Step through 50%, 100%, 200% and 400% at the pointer; zoom out of 50% goes back to Fit' },
       { keys: '\\', what: 'Show the photo as it was before your edits' },
       { keys: 'L', what: 'Dim everything round the photo, then switch it off, then bring it back (Esc also brings it back)' },
       { keys: 'Q', what: 'Spot removal tool (opens Retouch)' },

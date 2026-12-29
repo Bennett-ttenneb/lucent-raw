@@ -1,0 +1,62 @@
+/** What changed in each beta, newest first, in words for a photographer. The What's new window shows the ones since the last version it showed. */
+export interface Release {
+  version: string
+  items: string[]
+}
+
+export const RELEASES: Release[] = [
+  {
+    version: '0.1.0-beta26',
+    items: [
+      'A Get started page opens after the first-run tour (and from Help > Get started), and this What\'s new window opens after an update (and from Help > What\'s new).',
+      'Zoom levels: Ctrl+wheel or a pinch steps through 50%, 100%, 200% and 400% at the pointer. Zoom in and Zoom out are in the View menu.',
+      'Fixed: on a screen scaled to 125% (or 150%) the 100% view was drawn too large and the picture drifted when panning. 100% is now one picture pixel to one screen pixel at any screen scale.',
+    ],
+  },
+  {
+    version: '0.1.0-beta25',
+    items: [
+      'Smoother zooming: a click to zoom in answers at once, Ctrl+wheel or a pinch zooms in at the pointer, and a mouse wheel now pans the 100% view by a real distance.',
+      'Before and after side by side also works for 16-bit PNG and TIFF files.',
+      'Ctrl+K also does Relight: add a light and Relight: measure depth.',
+    ],
+  },
+  {
+    version: '0.1.0-beta24',
+    items: ['The Export preview shows before and after when that is ticked.', 'Ctrl+K has Mask: select the subject, background, sky, near part and far part.'],
+  },
+  {
+    version: '0.1.0-beta23',
+    items: ['Ctrl+K also finds the tools: masks, Straighten, Spot removal, Red eye and Portrait.'],
+  },
+  {
+    version: '0.1.0-beta22',
+    items: [
+      'Export has a Before and after side by side tick box: the original on the left, your edit on the right, labelled.',
+      'The Library remembers its thumbnail size, sort order and direction.',
+    ],
+  },
+  {
+    version: '0.1.0-beta21',
+    items: [
+      'Ctrl+K opens a command palette: type a few words to find any command.',
+      'Undo and Redo buttons in the Library toolbar.',
+      'Importing a Lightroom preset lists what the file had that Lucent Raw does not use.',
+      'A short tour the first time the program starts.',
+    ],
+  },
+]
+
+/** The number after "beta" in a version such as 0.1.0-beta25 (0 when there is none). */
+export function betaNumber(version: string | null | undefined): number {
+  const m = /beta(\d+)/.exec(version ?? '')
+  return m ? Number(m[1]) : 0
+}
+
+/** The releases newer than `last` and not newer than `current`, newest first, at most five. Without a last version: the newest one alone. */
+export function releasesSince(last: string | null, current: string): Release[] {
+  const now = betaNumber(current)
+  const upTo = RELEASES.filter((r) => betaNumber(r.version) <= now)
+  if (!last) return upTo.slice(0, 1)
+  return upTo.filter((r) => betaNumber(r.version) > betaNumber(last)).slice(0, 5)
+}

@@ -14,7 +14,9 @@ import { ExportDialog, ImportDialog, RemoveDialog } from './components/Dialogs'
 import { JobTray } from './components/JobTray'
 import { HelpDialog } from './components/Help'
 import { CommandPalette } from './components/CommandPalette'
+import { GetStarted } from './components/GetStarted'
 import { Tour } from './components/Tour'
+import { WhatsNew } from './components/WhatsNew'
 import { Filmstrip, FilmstripBar } from './components/Filmstrip'
 import { Grid } from './components/Grid'
 import { DevelopLeft, DevelopRight, DevelopStage, RetouchRight } from './components/Develop'
@@ -372,6 +374,8 @@ export default function App() {
       <HelpDialog />
       <CommandPalette />
       <Tour />
+      <GetStarted />
+      <WhatsNew />
       <RemoveDialog />
       <div className="toast-host" aria-live="polite" role="status">
         {toast && <div className={`toast ${toast.error ? 'bad' : ''}`}>{toast.text}</div>}

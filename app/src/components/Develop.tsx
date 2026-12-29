@@ -71,7 +71,7 @@ function useRendered(photoId: number | null, recipe: Recipe, saved: Recipe, show
   const dragging = previewing || (!showOriginal && !recipesEqual(recipe, saved))
   // the window rendered is bigger than the stage and is kept while panning stays well inside it
   const lastWin = useRef<ZoomWin | null>(null)
-  const win = (lastWin.current = zoom.on ? zoomWindow(lastWin.current, zoom.cx, zoom.cy, zoom.width, zoom.height, zoom.vw, zoom.vh) : null)
+  const win = (lastWin.current = zoom.on ? zoomWindow(lastWin.current, zoom.cx, zoom.cy, zoom.width, zoom.height, zoom.vw / zoom.level, zoom.vh / zoom.level) : null)
   // "Before" at 1:1 keeps the crop, so the full-size picture prepared for it still fits
   // the frame tool shows the whole picture to frame, so the crop (and what is placed on the cropped picture) is left out
   const base = showOriginal ? (zoom.on ? { ...DEFAULT_RECIPE, crop: recipe.crop } : DEFAULT_RECIPE) : framing ? { ...recipe, crop: DEFAULT_RECIPE.crop, masks: [], spots: [], redEyes: [], portraits: [] } : previewing ? hover : recipe
@@ -993,11 +993,10 @@ export function DevelopStage({ onImage }: { onImage: (img: HTMLImageElement | nu
         const first = now - last > 350 // a whole pinch or a spin of the wheel is one step
         last = now
         if (!first) return
-        if (e.deltaY < 0 && !d.zoom.on) {
-          const f = fractionsAt(el, e.clientX, e.clientY)
-          if (f) setZoomAim(f)
-          void d.zoomIn(f?.[0], f?.[1])
-        } else if (e.deltaY > 0 && d.zoom.on) d.zoomOut()
+        const f = d.zoom.on ? null : fractionsAt(el, e.clientX, e.clientY)
+        if (f) setZoomAim(f)
+        const r = el.getBoundingClientRect()
+        void d.zoomStep(e.deltaY < 0 ? 1 : -1, f?.[0], f?.[1], (e.clientX - r.left - r.width / 2) * dpr, (e.clientY - r.top - r.height / 2) * dpr)
         return
       }
       if (!d.zoom.on) return
@@ -1101,7 +1100,8 @@ export function DevelopStage({ onImage }: { onImage: (img: HTMLImageElement | nu
   if (zoomed && shown?.win) {
     // between asking for a new window and receiving it, the old one is slid into place so panning never lags
     const { x, y, w, h } = shown.win
-    const off = { x: (x + w / 2 - zoom.cx) / dpr, y: (y + h / 2 - zoom.cy) / dpr }
+    const k = zoom.level / dpr // screen pixels of the page per picture pixel
+    const off = { x: (x + w / 2 - zoom.cx) * k, y: (y + h / 2 - zoom.cy) * k }
     picture = (
       <img
         className="loupe-img dev-img zoom-img"
@@ -1110,7 +1110,7 @@ export function DevelopStage({ onImage }: { onImage: (img: HTMLImageElement | nu
         draggable={false}
         data-x={x}
         data-y={y}
-        style={{ width: w / dpr, height: h / dpr, transform: `translate(-50%, -50%) translate(${off.x}px, ${off.y}px)` }}
+        style={{ width: w * k, height: h * k, imageRendering: zoom.level < 1 ? 'auto' : 'pixelated', transform: `translate(-50%, -50%) translate(${off.x}px, ${off.y}px)` }}
       />
     )
   } else if (shown && comparing && before && compareView === 'side') {
@@ -1168,7 +1168,7 @@ export function DevelopStage({ onImage }: { onImage: (img: HTMLImageElement | nu
             Loading full size…
           </span>
         )}
-        {zoomed && <span className="badge-before zoom-badge">100%</span>}
+        {zoomed && <span className="badge-before zoom-badge">{Math.round(zoom.level * 100)}%</span>}
         {slow && !failed && shown && (
           <span className="badge-before wait" role="status">
             Updating the picture…
@@ -1181,7 +1181,7 @@ export function DevelopStage({ onImage }: { onImage: (img: HTMLImageElement | nu
           <button type="button" className="btn sm" aria-pressed={!zoom.on} onClick={() => useDevelop.getState().zoomOut()} title="Fit the whole picture (Z)">
             Fit
           </button>
-          <button type="button" className="btn sm" aria-pressed={zoom.on} disabled={zoom.loading || !shown} onClick={() => void useDevelop.getState().zoomIn()} title="Actual size (Z)">
+          <button type="button" className="btn sm" aria-pressed={zoom.on && zoom.level === 1} disabled={zoom.loading || !shown} onClick={() => void useDevelop.getState().zoomIn()} title="Actual size (Z)">
             100%
           </button>
         </div>

@@ -17,7 +17,7 @@ export function NavigatorPanel() {
     const r = e.currentTarget.getBoundingClientRect()
     return [Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))]
   }
-  const view = zoom.on && zoom.width > 0 ? { left: ((zoom.cx - zoom.vw / 2) / zoom.width) * 100, top: ((zoom.cy - zoom.vh / 2) / zoom.height) * 100, width: Math.min(100, (zoom.vw / zoom.width) * 100), height: Math.min(100, (zoom.vh / zoom.height) * 100) } : null
+  const view = zoom.on && zoom.width > 0 ? { left: ((zoom.cx - zoom.vw / zoom.level / 2) / zoom.width) * 100, top: ((zoom.cy - zoom.vh / zoom.level / 2) / zoom.height) * 100, width: Math.min(100, (zoom.vw / zoom.level / zoom.width) * 100), height: Math.min(100, (zoom.vh / zoom.level / zoom.height) * 100) } : null
   return (
     <Panel title="Navigator">
       {photoId === null ? (
@@ -46,7 +46,7 @@ export function NavigatorPanel() {
               if (!zoom.on || (!d[0] && !d[1])) return
               e.preventDefault()
               e.stopPropagation() // the arrow keys also step to the next photo
-              useDevelop.getState().panBy((d[0] * zoom.vw) / 10, (d[1] * zoom.vh) / 10)
+              useDevelop.getState().panBy((d[0] * zoom.vw) / 10, (d[1] * zoom.vh) / 10) // screen pixels: a tenth of the stage
             }}
           >
             <img src={api().renderUrl(photoId, saved, version, 240)} alt="" draggable={false} />

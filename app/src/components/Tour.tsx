@@ -17,13 +17,16 @@ const STEPS = [
 export function Tour() {
   const open = useStore((s) => s.tourOpen)
   const [at, setAt] = useState(0)
-  const close = () => {
+  const close = (finished = false) => {
+    let first = false
     try {
+      first = localStorage.getItem(SEEN) === null
       localStorage.setItem(SEEN, '1')
     } catch {
       /* the tour just comes again next time */
     }
-    useStore.setState({ tourOpen: false })
+    // the first time it is finished, the page of first things to do follows
+    useStore.setState({ tourOpen: false, ...(finished && first ? { getStartedOpen: true } : {}) })
   }
   useEffect(() => {
     // only in the real program (or with ?tour=1 for the tests), and only when this window has never stored anything
@@ -41,13 +44,13 @@ export function Tour() {
   }, [open])
   const s = STEPS[at]
   return (
-    <Dialog open={open} onClose={close} title={s.title}>
+    <Dialog open={open} onClose={() => close()} title={s.title}>
       <p>{s.text}</p>
       <p className="hint" role="status">
         Step {at + 1} of {STEPS.length}
       </p>
       <div className="row">
-        <button type="button" className="btn" onClick={close}>
+        <button type="button" className="btn" onClick={() => close(at === STEPS.length - 1)}>
           {at === STEPS.length - 1 ? 'Done' : 'Skip'}
         </button>
         <span className="grow" />

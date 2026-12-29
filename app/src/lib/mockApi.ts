@@ -432,7 +432,7 @@ export function createMockApi(seedCount = 96, opts: MockOptions = {}): Api {
     catalogExportListing: async (destination) => ({ file: destination + '/Photo list 2026-10-18 153000.csv', count: db.length }),
     catalogLastBackup: async () => lastBackup,
     licenceStatus: async () => licenceNow(),
-    appVersion: async () => '0.1.0-beta1',
+    appVersion: async () => (typeof location !== 'undefined' && new URLSearchParams(location.search).get('appVersion')) || '0.1.0-beta1',
     updateCheck: async () => (opts.newerVersion ? { current: '0.1.0-beta1', latest: opts.newerVersion, url: `https://github.com/Bennett-ttenneb/lucent-raw/releases/tag/v${opts.newerVersion}`, installer: { name: 'Lucent.Raw_setup.exe', size: 342_000_000 } } : { current: '0.1.0-beta1', latest: null, url: null, installer: null }),
     updateOpen: async () => undefined,
     updateInstall: () => new Promise<void>((r) => setTimeout(r, 1500)),

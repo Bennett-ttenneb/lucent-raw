@@ -38,7 +38,14 @@ Thank you for trying Lucent Raw. This is an early version (0.1). It is a RAW pho
 - **Windows.** Windows 10 or 11, 64-bit, with Microsoft's WebView2 (already on Windows 11 and on up-to-date Windows 10).
 - **Linux.** 64-bit, with WebKitGTK 4.1 (the builds are made on Ubuntu 22.04, so use that or newer). Print and display profiles do not work on Linux.
 
-## New in this build (Beta 25)
+## New in this build (Beta 26)
+
+- **A Get started page.** It opens after the first-run tour finishes, and any time from Help > Get started: five first things to do, each with a button (import, cull, develop, export, shortcuts).
+- **A What's new window** opens after an update and lists what changed since the version you last saw. It is also in Help > What's new. Someone who has just installed sees the tour and Get started instead.
+- **Zoom levels.** Ctrl+wheel (or a pinch on a trackpad) steps through 50%, 100%, 200% and 400% at the pointer; out of 50% goes back to Fit. Zoom in and Zoom out are in the View menu. A click or the Z key still go to 100%.
+- **Fixed: 100% was drawn too large on a screen scaled to 125% or 150%** (most laptops), so the picture looked magnified and drifted when you panned. 100% is now one picture pixel to one screen pixel at any screen scale. If you reported a zoom problem, please try again.
+
+## Before that (Beta 25)
 
 - **Smoother zooming.** A click to zoom in now answers at once: the picture swells towards the spot while the full-size one is made. **Ctrl+wheel** (or a pinch on a trackpad) zooms in at the pointer, and zooms back out to Fit. A mouse wheel now pans the 100% view by a real distance (it used to move a few pixels at a time).
 - **Before and after side by side also works for 16-bit PNG and TIFF.**

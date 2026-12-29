@@ -413,6 +413,50 @@ test.describe('F05 develop: 1:1 zoom and pan', () => {
     await expect(page.getByRole('button', { name: 'Fit' })).toHaveAttribute('aria-pressed', 'true')
   })
 
+  test('F05-Z6 Ctrl+wheel steps through 50%, 100%, 200% and 400% and back to Fit, and the badge says which', async ({ page }) => {
+    await openDevelop(page)
+    const p = await at(page, 0.5, 0.5)
+    await page.mouse.move(p.x, p.y)
+    const step = async (dy: number) => {
+      await page.waitForTimeout(450) // a new gesture each time
+      await page.keyboard.down('Control')
+      await page.mouse.wheel(0, dy)
+      await page.keyboard.up('Control')
+    }
+    for (const level of ['50%', '100%', '200%', '400%']) {
+      await step(-120)
+      await expect(page.locator('.zoom-badge')).toHaveText(level)
+    }
+    await step(-120) // there is no more
+    await expect(page.locator('.zoom-badge')).toHaveText('400%')
+    for (const level of ['200%', '100%', '50%']) {
+      await step(120)
+      await expect(page.locator('.zoom-badge')).toHaveText(level)
+    }
+    await step(120)
+    await expect(zoomImg(page)).toHaveCount(0)
+  })
+
+  test('F05-Z7 at 200% the same pixels are drawn twice as large as at 100%', async ({ page }) => {
+    await openDevelop(page)
+    await page.keyboard.press('z')
+    await expect(zoomImg(page)).toBeVisible()
+    const w1 = (await zoomImg(page).boundingBox())!.width
+    const n1 = await zoomImg(page).evaluate((el: HTMLImageElement) => el.naturalWidth)
+    const p = await at(page, 0.5, 0.5)
+    await page.mouse.move(p.x, p.y)
+    await page.keyboard.down('Control')
+    await page.mouse.wheel(0, -120)
+    await page.keyboard.up('Control')
+    await expect(page.locator('.zoom-badge')).toHaveText('200%')
+    // the 100% pixels already cover the smaller view, so no new picture is asked for: the same pixels are drawn twice as large
+    await expect(async () => {
+      const w2 = (await zoomImg(page).boundingBox())!.width
+      expect(w2 / w1).toBeCloseTo(2, 1)
+    }).toPass()
+    expect(await zoomImg(page).evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(n1)
+  })
+
   test('F05-Z3b the picture at 100% fills the whole stage (it is not shifted off to one side)', async ({ page }) => {
     await openRetouch(page)
     await page.keyboard.press('z')

@@ -83,6 +83,8 @@ interface State {
   helpOpen: boolean
   paletteOpen: boolean
   tourOpen: boolean
+  whatsNewOpen: boolean
+  getStartedOpen: boolean
   loaded: boolean
 
   init(): Promise<void>
@@ -184,6 +186,8 @@ export const useStore = create<State>((set, get) => ({
   helpOpen: false,
   paletteOpen: false,
   tourOpen: false,
+  whatsNewOpen: false,
+  getStartedOpen: false,
   loaded: false,
 
   set: (patch) => set(patch),
