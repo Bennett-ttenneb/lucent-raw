@@ -17,6 +17,11 @@ function toolCommands(module: ModuleId): { menu: string; label: string; run: () 
   const masks = (['linear', 'radial', 'brush', 'luminance', 'colour'] as MaskType[]).map((t) => ({ menu: 'Tools', label: `Add a ${MASK_TYPE_LABEL[t].toLowerCase()} mask`, run: at('develop', () => void dev().addMask(t)) }))
   return [
     ...masks,
+    ...([['subject', 'Select the subject'], ['background', 'Select the background'], ['sky', 'Select the sky'], ['near', 'Select the near part'], ['far', 'Select the far part']] as const).map(([k, label]) => ({
+      menu: 'Tools',
+      label: `Mask: ${label.toLowerCase()}`,
+      run: at('develop', () => void dev().addAutoMask(k)),
+    })),
     { menu: 'Tools', label: 'Straighten tool', run: at('develop', () => dev().setStraightenTool(true)) },
     { menu: 'Tools', label: 'Spot removal tool', run: at('retouch', () => dev().setSpotTool(true)) },
     { menu: 'Tools', label: 'Red eye tool', run: at('retouch', () => dev().setRedEyeTool(true)) },

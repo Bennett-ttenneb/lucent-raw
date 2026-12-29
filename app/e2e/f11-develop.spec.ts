@@ -2581,6 +2581,11 @@ test.describe('F05 develop: tools in the command palette', () => {
     await page.keyboard.press('Enter')
     await expect(page.getByRole('list', { name: 'Masks' }).getByRole('listitem')).toHaveCount(1)
 
+    await page.keyboard.press('Control+k')
+    await dlg.getByRole('combobox').fill('mask select')
+    await expect(dlg.getByRole('option')).toHaveCount(5)
+    await page.keyboard.press('Escape')
+
     // from Develop to the Retouch tool: the module changes and then the tool is on
     await page.keyboard.press('Control+k')
     await dlg.getByRole('combobox').fill('spot removal')

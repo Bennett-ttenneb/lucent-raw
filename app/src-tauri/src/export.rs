@@ -1110,8 +1110,18 @@ pub fn export_photo_from(pixels: &Path, src: &Path, dest_dir: &Path, recipe: Opt
 /// `proxy` is the photo's preview, `src` the original (for the camera settings).
 pub fn preview(proxy: &RgbImage, src: &Path, recipe: Option<&Recipe>, settings: &ExportSettings, max_edge: u32) -> Result<Vec<u8>, String> {
     let s = settings.sanitized();
-    let sized = preview_base(proxy, recipe, &s, max_edge);
+    let sized = preview_sized(proxy, recipe, &s, max_edge);
     preview_finish(sized, src, &s)
+}
+
+/// The picture the preview is drawn on: the edited one, or with "Before and after" on and edits made, the original beside it (as the export does).
+fn preview_sized(proxy: &RgbImage, recipe: Option<&Recipe>, s: &ExportSettings, max_edge: u32) -> RgbImage {
+    let after = preview_base(proxy, recipe, s, max_edge);
+    if s.before_after && recipe.is_some_and(|r| *r != Recipe::default()) {
+        side_by_side(&preview_base(proxy, None, s, max_edge), after)
+    } else {
+        after
+    }
 }
 
 /// The edited, resized picture the preview is drawn on, before any watermark or border.
@@ -1150,12 +1160,12 @@ static PREVIEW_BASE: std::sync::Mutex<Option<(String, RgbImage)>> = std::sync::M
 
 pub fn preview_cached(key: &str, load: impl FnOnce() -> Result<RgbImage, String>, src: &Path, recipe: Option<&Recipe>, settings: &ExportSettings, max_edge: u32) -> Result<Vec<u8>, String> {
     let s = settings.sanitized();
-    let key = format!("{key}|{}", preview_edge(&s, max_edge));
+    let key = format!("{key}|{}|{}", preview_edge(&s, max_edge), s.before_after);
     let cached = PREVIEW_BASE.lock().ok().and_then(|g| g.as_ref().filter(|(k, _)| *k == key).map(|(_, img)| img.clone()));
     let sized = match cached {
         Some(img) => img,
         None => {
-            let img = preview_base(&load()?, recipe, &s, max_edge);
+            let img = preview_sized(&load()?, recipe, &s, max_edge);
             if let Ok(mut g) = PREVIEW_BASE.lock() {
                 *g = Some((key, img.clone()));
             }
@@ -1997,5 +2007,22 @@ mod tests {
         assert_eq!(bw, 800 + 800 + 4);
         assert_eq!(size(Some(&Recipe::default()), true), (800, 450), "no edits, so nothing to compare");
         assert_eq!(size(None, true), (800, 450));
+    }
+
+    #[test]
+    fn the_preview_shows_before_and_after_side_by_side_when_asked_and_there_are_edits() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = source_photo(dir.path(), "p.jpg", 400, 300);
+        let proxy = RgbImage::from_pixel(400, 300, Rgb([90, 120, 150]));
+        let mut edited = Recipe::default();
+        edited.exposure = 1.0;
+        let width = |recipe: Option<&Recipe>, before_after: bool| {
+            let s = ExportSettings { before_after, ..ExportSettings::default() };
+            let jpeg = preview(&proxy, &src, recipe, &s, 400).unwrap();
+            image::load_from_memory(&jpeg).unwrap().width()
+        };
+        assert_eq!(width(Some(&edited), false), 400);
+        assert_eq!(width(Some(&edited), true), 400 + 400 + 4);
+        assert_eq!(width(Some(&Recipe::default()), true), 400);
     }
 }

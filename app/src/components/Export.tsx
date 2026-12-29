@@ -461,7 +461,7 @@ export function ExportDialog() {
             </label>
           </div>
           <p id="beforeafter-h" className="hint">
-            One picture per photo with the unedited photo on the left and the edited one on the right, labelled. Not for DNG, original files or 16 bit. The preview shows the edited photo only, and photos without edits come out as they are.
+            One picture per photo with the unedited photo on the left and the edited one on the right, labelled. Not for DNG, original files or 16 bit. Photos without edits come out as they are.
           </p>
           <div className="field-row">
             <label className="lbl" htmlFor="meta-level">
