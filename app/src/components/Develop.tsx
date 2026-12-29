@@ -902,6 +902,16 @@ function SplitView({ after, before, alt, at, setAt }: { after: string; before: s
   )
 }
 
+/** Where on the fitted picture a point of the screen is, as fractions of the picture; null when no fitted picture is shown. */
+function fractionsAt(root: HTMLElement, x: number, y: number): [number, number] | null {
+  const img = root.querySelector('img.dev-img') as HTMLImageElement | null
+  if (!img || !img.naturalWidth) return null
+  const box = img.getBoundingClientRect()
+  const scale = Math.min(box.width / img.naturalWidth, box.height / img.naturalHeight)
+  const [dw, dh] = [img.naturalWidth * scale, img.naturalHeight * scale]
+  return [Math.min(1, Math.max(0, (x - (box.left + (box.width - dw) / 2)) / dw)), Math.min(1, Math.max(0, (y - (box.top + (box.height - dh) / 2)) / dh))]
+}
+
 export function DevelopStage({ onImage }: { onImage: (img: HTMLImageElement | null) => void }) {
   const photo = useStore((s) => s.photoAt(s.active))
   const { photoId, recipe, saved, showOriginal, version, loading, error, clipboard, zoom, hover, selectedMask, showMask, painting, selectedSpot, spotTool, picking, cropEdit, selectedRedEye, redEyeTool, portraitTool, selectedRegion, undoStack, redoStack, clipping, spotView } = useDevelop()
@@ -923,6 +933,8 @@ export function DevelopStage({ onImage }: { onImage: (img: HTMLImageElement | nu
   const inRelight = useStore((s) => s.module === 'relight')
   const stage = useRef<HTMLDivElement>(null)
   const drag = useRef<{ x: number; y: number; moved: number } | null>(null)
+  // where the last click to zoom in was, so the fitted picture can swell towards it while the full-size one is being made
+  const [zoomAim, setZoomAim] = useState<[number, number] | null>(null)
   const dpr = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1
   /** the colour under the pointer, as text, while it is over the fitted picture */
   const [probe, setProbe] = useState<string | null>(null)
@@ -966,6 +978,38 @@ export function DevelopStage({ onImage }: { onImage: (img: HTMLImageElement | nu
     ro.observe(el)
     return () => ro.disconnect()
   }, [dpr, photo])
+
+  // the wheel pans the 100% view (a mouse wheel counts in lines, a trackpad in pixels); Ctrl+wheel and a pinch zoom in at the pointer or out
+  useEffect(() => {
+    const el = stage.current
+    if (!el) return
+    let last = 0
+    const onWheel = (e: WheelEvent) => {
+      const d = useDevelop.getState()
+      if (d.cropEdit) return
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault() // the picture zooms, not the whole window
+        const now = performance.now()
+        const first = now - last > 350 // a whole pinch or a spin of the wheel is one step
+        last = now
+        if (!first) return
+        if (e.deltaY < 0 && !d.zoom.on) {
+          const f = fractionsAt(el, e.clientX, e.clientY)
+          if (f) setZoomAim(f)
+          void d.zoomIn(f?.[0], f?.[1])
+        } else if (e.deltaY > 0 && d.zoom.on) d.zoomOut()
+        return
+      }
+      if (!d.zoom.on) return
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientHeight : 1
+      d.panBy(e.deltaX * unit * dpr, e.deltaY * unit * dpr)
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [dpr, photo])
+  useEffect(() => {
+    if (!zoom.loading) setZoomAim(null)
+  }, [zoom.loading])
 
   // changing the crop changes the full-size picture: go back to fitted rather than redo 18 million pixels per tick
   useEffect(() => {
@@ -1016,23 +1060,15 @@ export function DevelopStage({ onImage }: { onImage: (img: HTMLImageElement | nu
     d.moved += Math.abs(dx) + Math.abs(dy)
     if (zoom.on && d.moved > 3) useDevelop.getState().panBy(-dx * dpr, -dy * dpr)
   }
-  // the wheel and a two-finger swipe move the 1:1 view
-  const wheel = (e: React.WheelEvent<HTMLDivElement>) => {
-    if (zoom.on) useDevelop.getState().panBy(e.deltaX * dpr, e.deltaY * dpr)
-  }
   const up = (e: React.PointerEvent<HTMLDivElement>) => {
     const d = drag.current
     drag.current = null
     if (!d || d.moved > 3) return // it was a drag: panning, not a click
     if (zoom.on) return useDevelop.getState().zoomOut()
     // where on the fitted picture the click was, as fractions of it
-    const img = e.currentTarget.querySelector('img.dev-img') as HTMLImageElement | null
-    if (!img || !img.naturalWidth) return void useDevelop.getState().zoomIn()
-    const box = img.getBoundingClientRect()
-    const scale = Math.min(box.width / img.naturalWidth, box.height / img.naturalHeight)
-    const [dw, dh] = [img.naturalWidth * scale, img.naturalHeight * scale]
-    const fx = Math.min(1, Math.max(0, (e.clientX - (box.left + (box.width - dw) / 2)) / dw))
-    const fy = Math.min(1, Math.max(0, (e.clientY - (box.top + (box.height - dh) / 2)) / dh))
+    const at = fractionsAt(e.currentTarget, e.clientX, e.clientY)
+    if (!at) return void useDevelop.getState().zoomIn()
+    const [fx, fy] = at
     if (useDevelop.getState().objectTool) {
       void useDevelop.getState().addObjectMask(fx, fy) // the object under the click
       return
@@ -1057,6 +1093,7 @@ export function DevelopStage({ onImage }: { onImage: (img: HTMLImageElement | nu
       return
     }
     // a click on the fitted picture: go to 1:1 at the spot that was clicked
+    setZoomAim([fx, fy])
     void useDevelop.getState().zoomIn(fx, fy)
   }
 
@@ -1094,7 +1131,9 @@ export function DevelopStage({ onImage }: { onImage: (img: HTMLImageElement | nu
       <SplitView after={shown.url} before={before.url} alt={alt} at={splitAt} setAt={setSplitAt} />
     )
   } else if (shown) {
-    picture = <img className="loupe-img dev-img" src={shown.url} alt={alt} draggable={false} />
+    // while the full-size picture is made, the fitted one swells towards the spot, so the click answers at once
+    const swell = zoom.loading ? { transform: 'scale(1.5)', transformOrigin: `${(zoomAim?.[0] ?? 0.5) * 100}% ${(zoomAim?.[1] ?? 0.5) * 100}%`, transition: 'transform 350ms ease-out' } : undefined
+    picture = <img className="loupe-img dev-img" src={shown.url} alt={alt} draggable={false} style={swell} />
   } else {
     picture = <div className="empty" role="status">{loading ? 'Loading…' : failed ? 'This photo has no preview to edit yet.' : ''}</div>
   }
@@ -1112,7 +1151,6 @@ export function DevelopStage({ onImage }: { onImage: (img: HTMLImageElement | nu
         onPointerLeave={() => setProbe(null)}
         onPointerUp={up}
         onPointerCancel={() => (drag.current = null)}
-        onWheel={wheel}
         onContextMenu={(e) => showMenu(e, 'Photo', photoMenu())}
       >
         {picture}

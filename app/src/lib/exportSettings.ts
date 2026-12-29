@@ -44,7 +44,7 @@ export function normaliseSettings(raw: unknown): ExportSettings {
   return {
     format,
     bitDepth: r.bitDepth === 16 && (format === 'png' || format === 'tiff') ? 16 : 8,
-    beforeAfter: bool(r.beforeAfter, false) && !(r.bitDepth === 16 && (format === 'png' || format === 'tiff')),
+    beforeAfter: bool(r.beforeAfter, false),
     quality: Math.round(num(r.quality, 10, 100, d.quality)),
     longEdge: Math.round(num(r.longEdge, 0, 20000, d.longEdge)),
     sizeMode: one<SizeMode>(r.sizeMode, SIZE_MODES.map((m) => m.id), d.sizeMode),

@@ -3,6 +3,7 @@ import { MASK_TYPE_LABEL, useDevelop, type MaskType } from '../lib/develop'
 import { menusFor } from '../lib/menus'
 import { useStore, type ModuleId } from '../lib/store'
 import { Dialog } from './Primitives'
+import { addRelightLight, measureRelightDepth } from './Relight'
 
 /** Tools are not in the menus. They are offered while a photo is open for editing; one that lives in another editing module goes there first
  *  (the same photo stays loaded), and the tool is switched on after the module has changed, because a module change switches tools off. */
@@ -22,6 +23,8 @@ function toolCommands(module: ModuleId): { menu: string; label: string; run: () 
       label: `Mask: ${label.toLowerCase()}`,
       run: at('develop', () => void dev().addAutoMask(k)),
     })),
+    { menu: 'Tools', label: 'Relight: add a light', run: at('relight', addRelightLight) },
+    { menu: 'Tools', label: 'Relight: measure depth', run: at('relight', () => void measureRelightDepth().catch((e) => useDevelop.setState({ error: String(e) }))) },
     { menu: 'Tools', label: 'Straighten tool', run: at('develop', () => dev().setStraightenTool(true)) },
     { menu: 'Tools', label: 'Spot removal tool', run: at('retouch', () => dev().setSpotTool(true)) },
     { menu: 'Tools', label: 'Red eye tool', run: at('retouch', () => dev().setRedEyeTool(true)) },

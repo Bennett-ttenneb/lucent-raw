@@ -38,7 +38,13 @@ Thank you for trying Lucent Raw. This is an early version (0.1). It is a RAW pho
 - **Windows.** Windows 10 or 11, 64-bit, with Microsoft's WebView2 (already on Windows 11 and on up-to-date Windows 10).
 - **Linux.** 64-bit, with WebKitGTK 4.1 (the builds are made on Ubuntu 22.04, so use that or newer). Print and display profiles do not work on Linux.
 
-## New in this build (Beta 24)
+## New in this build (Beta 25)
+
+- **Smoother zooming.** A click to zoom in now answers at once: the picture swells towards the spot while the full-size one is made. **Ctrl+wheel** (or a pinch on a trackpad) zooms in at the pointer, and zooms back out to Fit. A mouse wheel now pans the 100% view by a real distance (it used to move a few pixels at a time).
+- **Before and after side by side also works for 16-bit PNG and TIFF.**
+- **In the Ctrl+K palette:** "Relight: add a light" and "Relight: measure depth".
+
+## Before that (Beta 24)
 
 - **The Export preview shows Before and after.** With "Before and after side by side" ticked, the preview now shows the unedited photo beside the edited one, as the saved file will look.
 - **More in the Ctrl+K palette:** "Mask: select the subject / background / sky / near part / far part" while editing.

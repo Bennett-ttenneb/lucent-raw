@@ -457,11 +457,11 @@ export function ExportDialog() {
           </p>
           <div className="field-row">
             <label className="check">
-              <input type="checkbox" checked={settings.beforeAfter} disabled={busy || settings.format === 'dng' || settings.format === 'original' || settings.bitDepth === 16} onChange={(e) => set({ beforeAfter: e.target.checked })} aria-describedby="beforeafter-h" /> Before and after side by side
+              <input type="checkbox" checked={settings.beforeAfter} disabled={busy || settings.format === 'dng' || settings.format === 'original'} onChange={(e) => set({ beforeAfter: e.target.checked })} aria-describedby="beforeafter-h" /> Before and after side by side
             </label>
           </div>
           <p id="beforeafter-h" className="hint">
-            One picture per photo with the unedited photo on the left and the edited one on the right, labelled. Not for DNG, original files or 16 bit. Photos without edits come out as they are.
+            One picture per photo with the unedited photo on the left and the edited one on the right, labelled. Not for DNG or original files. Photos without edits come out as they are.
           </p>
           <div className="field-row">
             <label className="lbl" htmlFor="meta-level">

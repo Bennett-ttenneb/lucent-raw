@@ -146,10 +146,29 @@ export function RelightOverlay({ box }: { box: Box }) {
   )
 }
 
+/** Measure how far away each part of the picture is, so the lights can shape it. Throws what went wrong. Shared by the panel and the palette. */
+export async function measureRelightDepth() {
+  const { photoId, recipe } = store()
+  if (photoId === null) return
+  const { map } = await api().maskDepth(photoId, recipe)
+  const s = store()
+  if (s.photoId !== photoId) return
+  s.live({ relight: { ...s.recipe.relight, depth: map } })
+  await s.commit({ label: 'Relight: measure depth', deltaText: null, valueText: null })
+}
+
+/** One more light at the usual starting place: the same as the panel's "Add a light", for the command palette. */
+export function addRelightLight() {
+  const s = useDevelop.getState()
+  const relight = s.recipe.relight ?? DEFAULT_RECIPE.relight
+  if (relight.lights.length >= MAX_LIGHTS) return
+  s.live({ relight: { ...relight, lights: [...relight.lights, { ...NEW_LIGHT }] } })
+  void s.commit({ label: 'Relight: add a light', deltaText: null, valueText: null })
+}
+
 export function RelightPanel() {
   const relight = useDevelop((s) => s.recipe.relight) ?? DEFAULT_RECIPE.relight
   const photoId = useDevelop((s) => s.photoId)
-  const recipe = useDevelop((s) => s.recipe)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   // the depth model takes a few seconds to load the first time: start it now, while the lights are being set up
@@ -165,8 +184,7 @@ export function RelightPanel() {
     setBusy(true)
     setProblem(null)
     try {
-      const { map } = await api().maskDepth(photoId, recipe)
-      if (store().photoId === photoId) change({ ...store().recipe.relight, depth: map }, 'Relight: measure depth')
+      await measureRelightDepth()
     } catch (e) {
       setProblem(String(e))
     } finally {

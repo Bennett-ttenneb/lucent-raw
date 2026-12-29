@@ -284,7 +284,7 @@ pub struct ExportSettings {
     pub canvas_colour: [u8; 3],
     /// 8 or 16 bits a colour. 16 is for PNG and TIFF only (see `ExportSettings::sanitized`).
     pub bit_depth: u8,
-    /// Save the unedited picture and the edited one side by side in one image, labelled Before and After (8-bit files only).
+    /// Save the unedited picture and the edited one side by side in one image, labelled Before and After.
     pub before_after: bool,
 }
 
@@ -343,7 +343,6 @@ impl ExportSettings {
         s.width = s.width.min(20000);
         s.height = s.height.min(20000);
         s.bit_depth = if s.bit_depth == 16 && matches!(s.format, Format::Png | Format::Tiff) { 16 } else { 8 };
-        s.before_after = s.before_after && s.bit_depth == 8;
         s.canvas_w = s.canvas_w.min(10000);
         s.canvas_h = s.canvas_h.min(10000);
         if s.canvas_fit != "pad" {
@@ -735,6 +734,22 @@ fn side_by_side(before: &RgbImage, mut after: RgbImage) -> RgbImage {
     out
 }
 
+/// `side_by_side` for 16-bit pictures: the halves stay in 16 bits, the words are drawn as an 8-bit stage whose change is added.
+fn side_by_side16(before: &crate::deep::Img16, mut after: crate::deep::Img16) -> crate::deep::Img16 {
+    use crate::deep::{lift, Img16};
+    let h = after.height();
+    let before = if before.height() == h { before.clone() } else { image::imageops::resize(before, ((before.width() as f32 * h as f32 / before.height() as f32).round() as u32).max(1), h, image::imageops::FilterType::CatmullRom) };
+    let label = |text: &str| Watermark { kind: WatermarkKind::Text, text: text.into(), anchor: Anchor::TopLeft, size: 3.5, opacity: 90.0, margin: 2.0, colour: [255, 255, 255], shadow: true, ..Watermark::default() };
+    let words = |img: &Img16, text: &str| lift(img, |p| { let mut q = p.clone(); let _ = apply_watermark(&mut q, &label(text)); q });
+    let before = words(&before, "Before");
+    after = words(&after, "After");
+    let gap = (h / 100).max(4);
+    let mut out = Img16::from_pixel(before.width() + gap + after.width(), h, image::Rgb([24 * 257; 3]));
+    image::imageops::replace(&mut out, &before, 0, 0);
+    image::imageops::replace(&mut out, &after, (before.width() + gap) as i64, 0);
+    out
+}
+
 /// Sharpening, watermark and border for a picture that is already edited and sized.
 pub fn finish(img: RgbImage, meta: &Meta, s: &ExportSettings) -> Result<RgbImage, String> {
     let mut img = sharpen_output(&img, s.sharpen);
@@ -1075,6 +1090,13 @@ pub fn export_photo_from(pixels: &Path, src: &Path, dest_dir: &Path, recipe: Opt
         let (picture, long_edge) = media::edited_picture16_with(pixels, &|w, h| export_long_edge(&s, w, h), recipe)?;
         // shortcut: the enlarging models and filters work in 8 bits, so an enlarged picture is 8-bit detail in a 16-bit file
         let picture = if s.enlarge != Enlarge::None && long_edge > picture.width().max(picture.height()) { crate::deep::to16(&upscale::enlarge(crate::deep::to8(&picture), long_edge, s.enlarge, progress)?) } else { picture };
+        // a photo with no edits (or all of them taken off again) has nothing to compare, so it comes out as it is
+        let picture = if s.before_after && recipe.is_some_and(|r| *r != Recipe::default()) {
+            let (before, _) = media::edited_picture16_with(pixels, &|w, h| export_long_edge(&s, w, h), None)?;
+            side_by_side16(&before, picture)
+        } else {
+            picture
+        };
         let finished = finish16(picture, &meta, &s)?;
         path = media::unique_path(dest_dir, &expand_name(&s.name_template, src, &meta, seq), s.format.extension());
         let (rgb, icc) = colour::for_export16(&finished, space)?;
@@ -1974,7 +1996,7 @@ mod tests {
     }
 
     #[test]
-    fn before_and_after_are_side_by_side_at_one_height_and_only_for_8_bit() {
+    fn before_and_after_are_side_by_side_at_one_height_and_kept_for_16_bit() {
         let before = RgbImage::from_pixel(300, 100, Rgb([200, 0, 0]));
         let after = RgbImage::from_pixel(150, 200, Rgb([0, 0, 200]));
         let out = side_by_side(&before, after);
@@ -1986,7 +2008,7 @@ mod tests {
         assert_eq!(out.get_pixel(700, 150).0, [0, 0, 200]);
         let on = |bit_depth| ExportSettings { format: Format::Png, bit_depth, before_after: true, ..ExportSettings::default() }.sanitized().before_after;
         assert!(on(8));
-        assert!(!on(16));
+        assert!(on(16));
     }
 
     #[test]
@@ -2007,6 +2029,11 @@ mod tests {
         assert_eq!(bw, 800 + 800 + 4);
         assert_eq!(size(Some(&Recipe::default()), true), (800, 450), "no edits, so nothing to compare");
         assert_eq!(size(None, true), (800, 450));
+        // 16 bit: the same width, and the file is still 16 bit
+        let s16 = ExportSettings { format: Format::Png, bit_depth: 16, size_mode: SizeMode::LongEdge, long_edge: 800, before_after: true, ..ExportSettings::default() };
+        let path = export_photo(&src, out.path(), Some(&edited), &s16, 2).unwrap();
+        assert_eq!(image::image_dimensions(&path).unwrap(), (800 + 800 + 4, 450));
+        assert_eq!(image::open(&path).unwrap().color(), image::ColorType::Rgb16);
     }
 
     #[test]

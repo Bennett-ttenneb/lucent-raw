@@ -386,6 +386,33 @@ test.describe('F05 develop: 1:1 zoom and pan', () => {
     }).toPass()
   })
 
+  test('F05-Z4 a mouse wheel (which counts in lines) pans the 100% view by a real distance', async ({ page }) => {
+    await openDevelop(page)
+    await page.keyboard.press('z')
+    await expect(zoomImg(page)).toBeVisible()
+    const x0 = await viewX(page)
+    await stage(page).evaluate((el) => el.dispatchEvent(new WheelEvent('wheel', { deltaX: 5, deltaMode: 1, bubbles: true, cancelable: true })))
+    await expect(async () => {
+      expect(await viewX(page)).toBeGreaterThan(x0 + 40) // five lines, not five pixels
+    }).toPass()
+  })
+
+  test('F05-Z5 Ctrl+wheel up zooms in at the pointer and Ctrl+wheel down goes back to fit', async ({ page }) => {
+    await openDevelop(page)
+    const p = await at(page, 0.3, 0.4)
+    await page.mouse.move(p.x, p.y)
+    await page.keyboard.down('Control')
+    await page.mouse.wheel(0, -120)
+    await page.keyboard.up('Control')
+    await expect(zoomImg(page)).toBeVisible()
+    await page.waitForTimeout(450) // a new gesture
+    await page.keyboard.down('Control')
+    await page.mouse.wheel(0, 120)
+    await page.keyboard.up('Control')
+    await expect(zoomImg(page)).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Fit' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
   test('F05-Z3b the picture at 100% fills the whole stage (it is not shifted off to one side)', async ({ page }) => {
     await openRetouch(page)
     await page.keyboard.press('z')
