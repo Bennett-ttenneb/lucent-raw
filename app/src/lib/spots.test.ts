@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { setApi } from './api'
-import { DEFAULT_RECIPE, MAX_SPOTS, recipesEqual, useDevelop } from './develop'
+import { DEFAULT_RECIPE, MAX_SPOTS, NO_ZOOM, recipesEqual, useDevelop } from './develop'
 import { createMockApi } from './mockApi'
 import { DEFAULT_SPOT, MAX_SPOT_SIZE, MIN_SPOT_SIZE, fallbackSource, makeSpot, moveSpotHandle, spotHandlePositions, strokeCircles } from './spotedit'
 import { applyGroups, ALL_GROUPS } from './presets'
@@ -77,7 +77,7 @@ describe('spots in the recipe', () => {
 describe('spots in the store', () => {
   beforeEach(() => {
     setApi(createMockApi(5))
-    useDevelop.setState({ photoId: null, recipe: DEFAULT_RECIPE, saved: DEFAULT_RECIPE, history: [], selectedSpot: null, spotTool: false, selectedMask: null, spotDefaults: DEFAULT_SPOT, error: null, version: 0 })
+    useDevelop.setState({ photoId: null, recipe: DEFAULT_RECIPE, saved: DEFAULT_RECIPE, history: [], selectedSpot: null, spotTool: false, selectedMask: null, spotDefaults: DEFAULT_SPOT, spotSizeChosen: false, zoom: NO_ZOOM, error: null, version: 0 })
   })
 
   it('adding a spot asks the core for a source, selects the spot and is one history step', async () => {
@@ -99,6 +99,29 @@ describe('spots in the store', () => {
     await useDevelop.getState().addSpotAt([0.7, 0.5], 1.5)
     expect(useDevelop.getState().recipe.spots[0]).toMatchObject({ mode: 'clone', size: 0.1, opacity: 0.6 })
     expect(useDevelop.getState().history[0].label).toBe('Add clone spot')
+  })
+
+  it('a heal spot takes the size the core says covers the speck; a clone spot keeps its own', async () => {
+    await useDevelop.getState().open(1)
+    setApi({ ...createMockApi(5), developSpotSource: async () => [0.5, 0.5, 0.06] } as never)
+    await useDevelop.getState().addSpotAt([0.3, 0.5], 1.5)
+    expect(useDevelop.getState().recipe.spots[0].size).toBe(0.06)
+    expect(useDevelop.getState().spotDefaults.size).toBe(0.04) // the next one starts as chosen
+    useDevelop.getState().setSpotDefaults({ mode: 'clone' })
+    await useDevelop.getState().addSpotAt([0.7, 0.5], 1.5)
+    expect(useDevelop.getState().recipe.spots[1].size).toBe(0.04)
+  })
+
+  it('the circle starts smaller while zoomed in, until a size is chosen', async () => {
+    const size = () => useDevelop.getState().spotDefaults.size
+    await useDevelop.getState().open(1)
+    await useDevelop.getState().zoomIn()
+    expect(size()).toBe(0.01)
+    useDevelop.getState().zoomOut()
+    expect(size()).toBe(0.04)
+    useDevelop.getState().setSpotDefaults({ size: 0.02 })
+    await useDevelop.getState().zoomIn()
+    expect(size()).toBe(0.02)
   })
 
   it('a failure to find a source still adds the spot, beside the target', async () => {

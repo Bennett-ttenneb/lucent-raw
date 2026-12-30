@@ -545,6 +545,30 @@ test.describe('F05 develop: 1:1 zoom and pan', () => {
     await expect(zoomImg(page)).toHaveAttribute('alt', /edited, 100%/)
   })
 
+  test('F05-Z10 while a slider is dragged at 100% only the part on screen is drawn, filling the stage, and the wider picture is back after', async ({ page }) => {
+    await openDevelop(page)
+    await page.keyboard.press('z')
+    const img = page.locator('img.zoom-img')
+    await expect(img).toBeVisible()
+    const width = () => img.evaluate((el: HTMLImageElement) => el.naturalWidth)
+    const wide = await width()
+    const stage = (await page.locator('.stage').boundingBox())!
+    const slider = page.getByRole('slider', { name: 'Exposure', exact: true })
+    await slider.scrollIntoViewIfNeeded()
+    const s = (await slider.boundingBox())!
+    await page.mouse.move(s.x + s.width / 2, s.y + s.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(s.x + s.width * 0.7, s.y + s.height / 2, { steps: 4 })
+    await expect.poll(width).toBeLessThan(wide * 0.7)
+    const b = (await img.boundingBox())!
+    expect(b.x).toBeLessThanOrEqual(stage.x + 1)
+    expect(b.y).toBeLessThanOrEqual(stage.y + 1)
+    expect(b.x + b.width).toBeGreaterThanOrEqual(stage.x + stage.width - 1)
+    expect(b.y + b.height).toBeGreaterThanOrEqual(stage.y + stage.height - 1)
+    await page.mouse.up()
+    await expect.poll(width).toBe(wide)
+  })
+
   test('F05-Z7 changing the crop goes back to fit, and another photo starts fitted', async ({ page }) => {
     await openDevelop(page)
     await page.keyboard.press('z')

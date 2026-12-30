@@ -10,6 +10,8 @@ const pos = (v: number) => clamp(v, -0.5, 1.5)
 export const MIN_SPOT_SIZE = 0.005
 export const MAX_SPOT_SIZE = 0.3
 export const DEFAULT_SPOT = { mode: 'heal' as Spot['mode'], size: 0.04, feather: 0.5, opacity: 1 }
+/** The starting size while zoomed in, until a size is chosen: 4% of the picture fills a good part of the view at 100%. */
+export const ZOOMED_SPOT_SIZE = 0.01
 export type SpotDefaults = typeof DEFAULT_SPOT
 
 /**

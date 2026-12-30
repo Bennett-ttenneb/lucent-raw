@@ -1219,9 +1219,9 @@ export function createMockApi(seedCount = 96, opts: MockOptions = {}): Api {
       // the demo finds three specks
       return [{ x: 0.2, y: 0.15, sx: 0.28, sy: 0.15, size: 0.012 }, { x: 0.55, y: 0.3, sx: 0.63, sy: 0.3, size: 0.01 }, { x: 0.8, y: 0.1, sx: 0.72, sy: 0.1, size: 0.014 }]
     },
-    developSpotSource: async (id, x, y) => {
+    developSpotSource: async (id, _recipe, x, y, size) => {
       if (!db.some((p) => p.id === id)) throw new Error('That photo is no longer in the catalog.')
-      return [x < 0.6 ? x + 0.2 : x - 0.2, y]
+      return [x < 0.6 ? x + 0.2 : x - 0.2, y, size]
     },
     styleSuggest: async (id) => {
       if (!db.some((p) => p.id === id)) throw new Error('That photo is no longer in the catalog.')

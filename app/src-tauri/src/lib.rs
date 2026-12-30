@@ -69,6 +69,8 @@ pub struct AppState {
     proxy: Arc<Mutex<Option<(i64, u32, Arc<image::RgbImage>)>>>,
     /// The full-size picture of the photo being viewed at 1:1, and the same picture cropped by the recipe.
     full: Arc<Mutex<Option<FullCache>>>,
+    /// Goes up when the full-size picture is let go: a picture still being prepared ahead for an earlier number is dropped.
+    full_turn: Arc<std::sync::atomic::AtomicU64>,
     /// Per photo, which request for edited previews is the newest, so a slow older one never overwrites a newer one.
     edit_gen: Arc<Mutex<std::collections::HashMap<i64, u64>>>,
     /// The folder the person is choosing photos from, so only its files are ever served as thumbnails.
@@ -136,10 +138,9 @@ fn crop_key(r: &Recipe) -> String {
 }
 
 /// Decode the photo at full size (once) and crop it by the recipe (again only when the crop changes).
-/// `ahead` is a photo being prepared before anyone zooms in: it is not kept when another photo was put in its place meanwhile.
-fn ensure_full(state: &AppState, id: i64, recipe: &Recipe, ahead: bool) -> Result<Arc<image::RgbImage>, String> {
-    let kept = |state: &AppState| state.full.lock().map(|g| g.as_ref().map(|c| c.id)).map_err(|_| "busy".to_string());
-    let at_start = kept(state)?;
+/// `ahead` is for a photo being prepared before anyone zooms in, with the turn it was asked in: once the person has moved on, the work stops.
+fn ensure_full(state: &AppState, id: i64, recipe: &Recipe, ahead: Option<u64>) -> Result<Arc<image::RgbImage>, String> {
+    let wanted = || ahead.map_or(true, |turn| state.full_turn.load(std::sync::atomic::Ordering::SeqCst) == turn);
     let r = recipe.sanitized();
     let key = crop_key(&r);
     let known_full = {
@@ -154,7 +155,7 @@ fn ensure_full(state: &AppState, id: i64, recipe: &Recipe, ahead: bool) -> Resul
         Some(f) => f,
         None => {
             let path = state.with(|c| c.photo_path(id))?;
-            Arc::new(media::decode_any(&path, false)?.to_rgb8())
+            Arc::new(media::decode_any_while(&path, false, &wanted)?.to_rgb8())
         }
     };
     // AI denoise works on the photo before anything else, so the crop and the geometry see the cleaned picture
@@ -167,7 +168,7 @@ fn ensure_full(state: &AppState, id: i64, recipe: &Recipe, ahead: bool) -> Resul
     let bent = if r.geometry.is_identity() { cleaned } else { Arc::new(geometry::apply_geometry(&cleaned, &r.geometry)) };
     let cropped = if r.has_crop() { Arc::new(develop::apply_crop(&bent, &r.crop)) } else { bent };
     let mut slot = state.full.lock().map_err(|_| "busy".to_string())?;
-    if ahead && slot.as_ref().map(|c| c.id) != at_start {
+    if !wanted() {
         return Ok(cropped);
     }
     *slot = Some(FullCache { id, full, crop_key: key, scaled: None, cropped: cropped.clone() });
@@ -176,7 +177,7 @@ fn ensure_full(state: &AppState, id: i64, recipe: &Recipe, ahead: bool) -> Resul
 
 impl AppState {
     fn new() -> Self {
-        AppState { cat: Arc::new(Mutex::new(None)), previews: Arc::new(Mutex::new(PathBuf::new())), proxy: Arc::new(Mutex::new(None)), full: Arc::new(Mutex::new(None)), edit_gen: Arc::new(Mutex::new(std::collections::HashMap::new())), import_root: Arc::new(Mutex::new(None)), registry: Arc::new(Mutex::new(catalogs::Registry::default())), registry_file: Arc::new(Mutex::new(PathBuf::new())), catalogs_home: Arc::new(Mutex::new(PathBuf::new())), mcp: Arc::new(Mutex::new(McpHandle::default())), mcp_file: Arc::new(Mutex::new(PathBuf::new())), xmp_error: Arc::new(Mutex::new(None)), build_lock: Arc::new(Mutex::new(())), watch: Arc::new(Mutex::new(None)), proof: Arc::new(Mutex::new(None)), watch_status: Arc::new(Mutex::new(WatchStatus::default())) }
+        AppState { cat: Arc::new(Mutex::new(None)), previews: Arc::new(Mutex::new(PathBuf::new())), proxy: Arc::new(Mutex::new(None)), full: Arc::new(Mutex::new(None)), full_turn: Default::default(), edit_gen: Arc::new(Mutex::new(std::collections::HashMap::new())), import_root: Arc::new(Mutex::new(None)), registry: Arc::new(Mutex::new(catalogs::Registry::default())), registry_file: Arc::new(Mutex::new(PathBuf::new())), catalogs_home: Arc::new(Mutex::new(PathBuf::new())), mcp: Arc::new(Mutex::new(McpHandle::default())), mcp_file: Arc::new(Mutex::new(PathBuf::new())), xmp_error: Arc::new(Mutex::new(None)), build_lock: Arc::new(Mutex::new(())), watch: Arc::new(Mutex::new(None)), proof: Arc::new(Mutex::new(None)), watch_status: Arc::new(Mutex::new(WatchStatus::default())) }
     }
     fn with<T>(&self, f: impl FnOnce(&mut Catalog) -> Result<T, String>) -> Result<T, String> {
         // if another job panicked while it held the catalog (a damaged photo file can do that), carry on: SQLite has already rolled
@@ -2992,15 +2993,26 @@ async fn style_suggest(state: tauri::State<'_, AppState>, id: i64) -> Result<Sty
 
 /// A good place to copy from for a new spot, found on the photo's untouched preview.
 #[tauri::command]
-async fn develop_spot_source(state: tauri::State<'_, AppState>, id: i64, x: f32, y: f32, size: f32) -> Result<(f32, f32), String> {
+async fn develop_spot_source(state: tauri::State<'_, AppState>, id: i64, recipe: Recipe, x: f32, y: f32, size: f32, feather: f32) -> Result<(f32, f32, f32), String> {
     let st = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let dir = st.previews.lock().map_err(|_| "busy".to_string())?.clone();
-        let img = base_preview(&st, &dir, id)?;
-        Ok(spots::suggest_source(&img.to_rgb8(), x.clamp(0.0, 1.0), y.clamp(0.0, 1.0), size.clamp(0.005, 0.3)))
+        let img = framed_base(&st, id, &recipe)?;
+        let (x, y) = (x.clamp(0.0, 1.0), y.clamp(0.0, 1.0));
+        let size = spots::cover_speck(&img, x, y, size.clamp(0.005, 0.3), feather.clamp(0.0, 1.0));
+        let (sx, sy) = spots::suggest_source(&img, x, y, size);
+        Ok((sx, sy, size))
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// The photo's preview without its edits, bent and cropped by the recipe: spots are placed on this picture.
+fn framed_base(st: &AppState, id: i64, recipe: &Recipe) -> Result<image::RgbImage, String> {
+    let dir = st.previews.lock().map_err(|_| "busy".to_string())?.clone();
+    let r = recipe.sanitized();
+    let base = base_preview(st, &dir, id)?.to_rgb8();
+    let bent = if r.geometry.is_identity() { base } else { geometry::apply_geometry(&base, &r.geometry) };
+    Ok(if r.has_crop() { develop::apply_crop(&bent, &r.crop) } else { bent })
 }
 
 #[derive(Serialize)]
@@ -3020,11 +3032,7 @@ struct DustOut {
 async fn develop_find_dust(state: tauri::State<'_, AppState>, id: i64, recipe: Recipe) -> Result<Vec<DustOut>, String> {
     let st = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let dir = st.previews.lock().map_err(|_| "busy".to_string())?.clone();
-        let r = recipe.sanitized();
-        let base = base_preview(&st, &dir, id)?.to_rgb8();
-        let bent = if r.geometry.is_identity() { base } else { geometry::apply_geometry(&base, &r.geometry) };
-        let framed = if r.has_crop() { develop::apply_crop(&bent, &r.crop) } else { bent };
+        let framed = framed_base(&st, id, &recipe)?;
         Ok(spots::find_dust(&framed)
             .into_iter()
             .map(|d| {
@@ -3449,9 +3457,10 @@ async fn enlarge_preview(state: tauri::State<'_, AppState>, id: i64, recipe: Rec
 #[tauri::command]
 async fn develop_zoom_open(state: tauri::State<'_, AppState>, id: i64, recipe: Recipe, ahead: Option<bool>) -> Result<ZoomInfo, String> {
     let st = state.inner().clone();
+    let turn = ahead.unwrap_or(false).then(|| st.full_turn.load(std::sync::atomic::Ordering::SeqCst));
     tauri::async_runtime::spawn_blocking(move || {
         let started = std::time::Instant::now();
-        let img = ensure_full(&st, id, &recipe, ahead.unwrap_or(false))?;
+        let img = ensure_full(&st, id, &recipe, turn)?;
         if std::env::var_os("PENUMBRA_TIMING").is_some() {
             eprintln!("zoom open {id}: {:?}, {}x{}", started.elapsed(), img.width(), img.height());
         }
@@ -3465,6 +3474,7 @@ async fn develop_zoom_open(state: tauri::State<'_, AppState>, id: i64, recipe: R
 #[tauri::command]
 fn develop_zoom_close(state: tauri::State<'_, AppState>) {
     if let Ok(mut slot) = state.full.lock() {
+        state.full_turn.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         *slot = None;
     }
 }
@@ -3563,7 +3573,8 @@ fn serve_render(state: &AppState, id: i64, query: Option<&str>) -> tauri::http::
 
 fn bmp_response(out: image::RgbImage, started: std::time::Instant, label: &str) -> tauri::http::Response<Vec<u8>> {
     let fail = |code: u16| tauri::http::Response::builder().status(code).body(Vec::new()).unwrap();
-    // Uncompressed on purpose: this never leaves the machine, and JPEG encoding cost more than the edit itself.
+    // Uncompressed on purpose: this never leaves the machine, and JPEG encoding cost more than the edit itself
+    // (tried again for drag pictures in Beta 29: no more pictures per second than without).
     let mut bytes = Vec::with_capacity(out.as_raw().len() + 64);
     if image::DynamicImage::ImageRgb8(out).write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Bmp).is_err() {
         return fail(500);

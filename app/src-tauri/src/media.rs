@@ -281,14 +281,19 @@ fn embedded_jpeg(path: &Path) -> Option<DynamicImage> {
 /// read, a preview shows the picture the camera stored inside the file; developing or exporting
 /// cannot, and says so.
 pub fn decode_raw(path: &Path, for_preview: bool) -> Result<DynamicImage, String> {
-    match decode_raw_inner(path, for_preview) {
+    decode_raw_while(path, for_preview, &|| true)
+}
+
+/// `wanted` is asked between the slow steps: when it says no, the rest is not done and this is an error.
+fn decode_raw_while(path: &Path, for_preview: bool, wanted: &dyn Fn() -> bool) -> Result<DynamicImage, String> {
+    match decode_raw_inner(path, for_preview, wanted) {
         Ok(img) => Ok(img),
         Err(e) if for_preview => embedded_jpeg(path).ok_or(e),
         Err(e) => Err(format!("This RAW file could not be developed ({e}). Its camera may not be supported yet.")),
     }
 }
 
-fn decode_raw_inner(path: &Path, for_preview: bool) -> Result<DynamicImage, String> {
+fn decode_raw_inner(path: &Path, for_preview: bool, wanted: &dyn Fn() -> bool) -> Result<DynamicImage, String> {
     use rawler::{decoders::RawDecodeParams, imgop::develop::RawDevelop, rawsource::RawSource};
     fn err<E: ToString>(e: E) -> String {
         e.to_string()
@@ -316,8 +321,12 @@ fn decode_raw_inner(path: &Path, for_preview: bool) -> Result<DynamicImage, Stri
     let mut img = match img {
         Some(i) => i,
         None => {
+            let still = || if wanted() { Ok(()) } else { Err("no longer wanted".to_string()) };
+            still()?;
             let raw = decoder.raw_image(&source, &params, false).map_err(err)?;
+            still()?;
             let developed = RawDevelop::default().develop_intermediate(&raw).map_err(err)?;
+            still()?;
             developed.to_dynamic_image().ok_or("unsupported RAW pixel layout")?
         }
     };
@@ -329,9 +338,14 @@ fn decode_raw_inner(path: &Path, for_preview: bool) -> Result<DynamicImage, Stri
 
 /// Decode any supported file for preview or export.
 pub fn decode_any(src: &Path, for_preview: bool) -> Result<DynamicImage, String> {
+    decode_any_while(src, for_preview, &|| true)
+}
+
+/// `decode_any` that stops early (with an error) once `wanted` says no.
+pub fn decode_any_while(src: &Path, for_preview: bool, wanted: &dyn Fn() -> bool) -> Result<DynamicImage, String> {
     match kind_of(src) {
         Some(Kind::Image) => decode_oriented(src),
-        Some(Kind::Raw) => decode_raw(src, for_preview),
+        Some(Kind::Raw) => decode_raw_while(src, for_preview, wanted),
         None => Err("unsupported file type".into()),
     }
 }

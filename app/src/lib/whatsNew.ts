@@ -6,6 +6,14 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '0.1.0-beta29',
+    items: [
+      'Sliders follow your hand more closely while zoomed in.',
+      'Spot removal: the circle starts smaller while zoomed in, and a healing spot grows to cover the speck under it, so no faint ring is left. On a cropped photo it now looks in the right place for what to copy.',
+      'Going quickly from photo to photo no longer keeps preparing the ones you left, so 100% opens sooner on the one you stop at.',
+    ],
+  },
+  {
     version: '0.1.0-beta28',
     items: [
       'Zooming no longer flashes blank, and each picture is drawn once instead of twice.',

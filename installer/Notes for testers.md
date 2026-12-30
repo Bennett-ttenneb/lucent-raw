@@ -38,7 +38,15 @@ Thank you for trying Lucent Raw. This is an early version (0.1). It is a RAW pho
 - **Windows.** Windows 10 or 11, 64-bit, with Microsoft's WebView2 (already on Windows 11 and on up-to-date Windows 10).
 - **Linux.** 64-bit, with WebKitGTK 4.1 (the builds are made on Ubuntu 22.04, so use that or newer). Print and display profiles do not work on Linux.
 
-## New in this build (Beta 28)
+## New in this build (Beta 29)
+
+- **Sliders follow your hand more closely while zoomed in:** only the part you can see is drawn while you drag.
+- **No faint ring after removing a speck.** A healing spot grows (to six times the size you chose at most) when the speck under it reaches further than the circle. Spots already on your photos do not change.
+- **The spot circle starts smaller while zoomed in** (1% instead of 4% of the picture), until you choose a size yourself.
+- **Fixed: on a cropped or straightened photo** the spot tool looked for something to copy in the wrong place. It now looks at the picture as you see it.
+- **100% opens sooner after going quickly from photo to photo:** the photos you left are no longer prepared to the end.
+
+## Before that (Beta 28)
 
 - **Zooming no longer flashes blank.** Every picture was being drawn twice, and the screen could go empty for a moment when the zoom changed. It is now drawn once, which also saves work on every slider you move.
 - **Remove blemishes while zoomed in.** The Spot removal tool works from 50% to 400%: click to remove, drag or turn the wheel to move around. The [ and ] keys make the circle smaller or bigger, and it can be half the smallest size it had before.

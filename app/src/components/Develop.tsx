@@ -11,7 +11,7 @@ import { CalibrationPanel } from './Calibration'
 import { LicenceBanner } from './Licence'
 import { api } from '../lib/api'
 import { useSliderPrefs } from '../lib/sliderPrefs'
-import { PARAMETRIC_KEYS, type ParametricKey, BANDS, BAND_COLOURS, BASIC_GROUPS, DEFAULT_RECIPE, GRAIN, LENS, TRANSFORM, geometryStep, lensIsDefault, transformIsDefault, type GeometryDef, MIXER_KINDS, MIXER_KIND_LABEL, NOISE_REDUCTION, SHARPENING, VIGNETTE, cropKey, detailIsDefault, detailStep, effectStep, effectsIsDefault, isDefault, mixerIsDefault, mixerStep, recipesEqual, stepForSlider, useDevelop, zoomWindow, withMixer, type DetailDef, type EffectDef, type MixerKind, type SliderDef, type ZoomState, type ZoomWin } from '../lib/develop'
+import { PARAMETRIC_KEYS, type ParametricKey, BANDS, BAND_COLOURS, BASIC_GROUPS, DEFAULT_RECIPE, GRAIN, LENS, TRANSFORM, geometryStep, lensIsDefault, transformIsDefault, type GeometryDef, MIXER_KINDS, MIXER_KIND_LABEL, NOISE_REDUCTION, SHARPENING, VIGNETTE, cropKey, detailIsDefault, detailStep, effectStep, effectsIsDefault, isDefault, mixerIsDefault, mixerStep, recipesEqual, stepForSlider, useDevelop, windowFor, zoomWindow, withMixer, type DetailDef, type EffectDef, type MixerKind, type SliderDef, type ZoomState, type ZoomWin } from '../lib/develop'
 import { anyPortraitActive } from '../lib/portraitedit'
 import { addPoint, curveValues, isStraight, movePoint, type Point } from '../lib/curve'
 import { num } from '../lib/format'
@@ -71,7 +71,10 @@ function useRendered(photoId: number | null, recipe: Recipe, saved: Recipe, show
   const dragging = previewing || (!showOriginal && !recipesEqual(recipe, saved))
   // the window rendered is bigger than the stage and is kept while panning stays well inside it
   const lastWin = useRef<ZoomWin | null>(null)
-  const win = (lastWin.current = zoom.on ? zoomWindow(lastWin.current, zoom.cx, zoom.cy, zoom.width, zoom.height, zoom.vw / zoom.level, zoom.vh / zoom.level) : null)
+  if (!zoom.on) lastWin.current = null
+  // while a change is in progress only what is on screen is rendered (a hair more, for rounding): a third of the pixels
+  else if (!dragging && !painting) lastWin.current = zoomWindow(lastWin.current, zoom.cx, zoom.cy, zoom.width, zoom.height, zoom.vw / zoom.level, zoom.vh / zoom.level)
+  const win = zoom.on && (dragging || painting) ? windowFor(zoom.cx, zoom.cy, zoom.width, zoom.height, (zoom.vw / zoom.level) * 1.02, (zoom.vh / zoom.level) * 1.02) : lastWin.current
   // "Before" at 1:1 keeps the crop, so the full-size picture prepared for it still fits
   // the frame tool shows the whole picture to frame, so the crop (and what is placed on the cropped picture) is left out
   const base = showOriginal ? (zoom.on ? { ...DEFAULT_RECIPE, crop: recipe.crop } : DEFAULT_RECIPE) : framing ? { ...recipe, crop: DEFAULT_RECIPE.crop, masks: [], spots: [], redEyes: [], portraits: [] } : previewing ? hover : recipe

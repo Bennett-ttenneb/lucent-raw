@@ -7,7 +7,7 @@ import { moveText, nudged } from './quickdevelop'
 import { turnRecipe, type TurnOp } from './localmap'
 import { AUTO_RETOUCH, MAX_PORTRAITS, layoutFace, mergeDetected, type RegionKey } from './portraitedit'
 import { DEFAULT_RED_EYE, MAX_RED_EYES, MAX_RED_EYE_SIZE, MIN_RED_EYE_SIZE, makeRedEye, newRedEyeId, type RedEyeDefaults } from './redeyeedit'
-import { DEFAULT_SPOT, fallbackSource, makeSpot, newSpotId, strokeCircles, type SpotDefaults } from './spotedit'
+import { DEFAULT_SPOT, ZOOMED_SPOT_SIZE, fallbackSource, makeSpot, newSpotId, strokeCircles, type SpotDefaults } from './spotedit'
 import { DEFAULT_RECIPE, type AutoSettings, type Portrait, type MaskOp, type MaskPart, type Spot, type LocalAdjust, type Mask, type MaskShape, type Stroke, type HistoryRow, type PresetRow, type Recipe, type SnapshotRow, type StepIn } from './types'
 
 export { DEFAULT_RECIPE }
@@ -480,6 +480,8 @@ interface DevelopStore {
   spotTool: boolean
   /** what a new spot starts with; the sliders of the Spots panel change these when no spot is selected */
   spotDefaults: SpotDefaults
+  /** a size was chosen for the next spot, so zooming leaves it alone */
+  spotSizeChosen: boolean
   /** a brush stroke is being drawn right now: the picture is rendered smaller so it keeps up */
   painting: boolean
   /** the portrait tool is on: a click on a face marks it */
@@ -791,6 +793,7 @@ export const useDevelop = create<DevelopStore>((set, get) => ({
   selectedSpot: null,
   spotTool: false,
   spotDefaults: DEFAULT_SPOT,
+  spotSizeChosen: false,
 
   setCropEdit(on) {
     if (on && (get().zoom.on || get().zoom.loading)) get().zoomOut()
@@ -1454,18 +1457,20 @@ export const useDevelop = create<DevelopStore>((set, get) => ({
     if (photoId === null || loading) return
     if (recipe.spots.length >= MAX_SPOTS) return set({ error: `A photo can have ${MAX_SPOTS} spots at most.` })
     let source = fallbackSource(at, spotDefaults.size, aspect)
+    let size = spotDefaults.size
     if (spotDefaults.mode === 'fill') {
       source = at // a fill has no source to find: the model paints from what is round it
     } else {
       try {
-        const found = await api().developSpotSource(photoId, at[0], at[1], spotDefaults.size)
+        const found = await api().developSpotSource(photoId, recipe, at[0], at[1], spotDefaults.size, spotDefaults.feather)
         if (get().photoId !== photoId) return // moved on while the core was looking
         source = [found[0], found[1]]
+        if (spotDefaults.mode === 'heal') size = found[2] // big enough to leave no ring of the speck
       } catch {
         // keep the spot beside the target: the user can drag the source
       }
     }
-    const spot = makeSpot(newSpotId(), at, source, spotDefaults)
+    const spot = makeSpot(newSpotId(), at, source, { ...spotDefaults, size })
     set({ selectedSpot: spot.id, selectedMask: null, showMask: false })
     get().live({ spots: [...get().recipe.spots, spot] })
     await get().commit({ label: `Add ${spot.mode} spot`, deltaText: null, valueText: `Spot ${get().recipe.spots.length}` })
@@ -1532,7 +1537,7 @@ export const useDevelop = create<DevelopStore>((set, get) => ({
   },
 
   setSpotDefaults(patch) {
-    set((s) => ({ spotDefaults: { ...s.spotDefaults, ...patch } }))
+    set((s) => ({ spotDefaults: { ...s.spotDefaults, ...patch }, spotSizeChosen: s.spotSizeChosen || patch.size !== undefined }))
   },
 
   async autoTone() {
@@ -1653,3 +1658,8 @@ export const useDevelop = create<DevelopStore>((set, get) => ({
     })
   },
 }))
+
+// until a size is chosen, the circle for the next spot is small while zoomed in
+useDevelop.subscribe((s, before) => {
+  if (s.zoom.on !== before.zoom.on && !s.spotSizeChosen) useDevelop.setState({ spotDefaults: { ...s.spotDefaults, size: s.zoom.on ? ZOOMED_SPOT_SIZE : DEFAULT_SPOT.size } })
+})

@@ -91,6 +91,34 @@ test.describe('F31 relight', () => {
 })
 
 test.describe('F31 relight: command palette', () => {
+  test('RL11 zoomed in, a light can be dragged and lands where it was dropped, as one history step', async ({ page }) => {
+    await openRelight(page)
+    const panel = page.getByRole('complementary', { name: 'Relight controls' })
+    await panel.getByRole('button', { name: 'Add a light' }).click()
+    const down = panel.getByRole('textbox', { name: 'Down value', exact: true }) // a new light is above the part 100% opens on
+    await down.click()
+    await down.fill('50')
+    await down.press('Enter')
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur())
+    await page.keyboard.press('z')
+    await expect(page.locator('img.zoom-img')).toBeVisible()
+    const handle = page.getByRole('button', { name: 'Light 1: position' })
+    const middle = async () => {
+      const b = (await handle.boundingBox())!
+      return { x: b.x + b.width / 2, y: b.y + b.height / 2 }
+    }
+    const a = await middle()
+    await page.mouse.move(a.x, a.y)
+    await page.mouse.down()
+    await page.mouse.move(a.x + 150, a.y + 60, { steps: 6 })
+    await page.mouse.up()
+    const b = await middle()
+    expect(Math.abs(b.x - a.x - 150)).toBeLessThan(2)
+    expect(Math.abs(b.y - a.y - 60)).toBeLessThan(2)
+    await expect(page.locator('img.zoom-img')).toBeVisible()
+    await expect(page.getByRole('list', { name: /Edit history/ }).getByRole('button', { name: /Light 1: move/ })).toHaveCount(1)
+  })
+
   test('RL9 Ctrl+K adds a light from Develop, goes to Relight and the light is one history step', async ({ page }) => {
     await open(page)
     await pick(page, 0)

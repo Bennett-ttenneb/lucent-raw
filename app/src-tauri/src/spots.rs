@@ -197,6 +197,42 @@ pub fn apply_spots(img: &RgbImage, spots: &[Spot]) -> RgbImage {
     out
 }
 
+/// The size a spot needs so its soft edge leaves nothing of the speck it was put on: `size` when that is enough, up to six times that when
+/// the speck reaches further (it would leave a ring). A busy surrounding, or something bigger than that, keeps the size that was asked for.
+pub fn cover_speck(img: &RgbImage, x: f32, y: f32, size: f32, feather: f32) -> f32 {
+    let (fw, fh) = (img.width() as f32, img.height() as f32);
+    let r0 = (size * fw.max(fh) / 2.0).max(1.0);
+    let ring = |d: f32| -> ([f32; 3], f32) {
+        let at = |i: usize| {
+            let a = i as f32 / 48.0 * std::f32::consts::TAU;
+            px(img, (x * fw + a.cos() * d - 0.5).round() as i64, (y * fh + a.sin() * d - 0.5).round() as i64)
+        };
+        let mean = (0..48).map(at).fold([0.0f32; 3], |m, p| [m[0] + p[0], m[1] + p[1], m[2] + p[2]]).map(|v| v / 48.0);
+        let spread = (0..48).map(at).map(|p| (0..3).map(|k| (p[k] - mean[k]).powi(2)).sum::<f32>()).sum::<f32>() / 144.0;
+        (mean, spread.sqrt())
+    };
+    // what a spot of radius r would leave of the speck at its worst place, in levels
+    let left = |r: f32| {
+        let (around, spread) = ring(r * 1.6);
+        if spread > 12.0 {
+            return f32::MAX;
+        }
+        (0..=16)
+            .map(|i| {
+                let d = r * (0.3 + i as f32 / 16.0);
+                let m = ring(d).0;
+                (0..3).map(|k| (m[k] - around[k]).abs()).fold(0.0, f32::max) * smoothstep(r * (1.0 - feather), r, d)
+            })
+            .fold(0.0, f32::max)
+    };
+    let mut fits = (0..=50).map(|i| 1.0 + i as f32 / 10.0).filter(|k| left(r0 * k) < 2.0);
+    let Some(first) = fits.next() else { return size };
+    // a small circle can lie wholly inside the speck, with the speck's own colour all round it: then the bigger one that sees past it is right
+    let inside = ring(r0 * first * 1.6).0;
+    let k = fits.find(|k| (0..3).any(|c| (ring(r0 * k * 1.6).0[c] - inside[c]).abs() > 8.0)).unwrap_or(first);
+    (size * k).min(0.3)
+}
+
 /// A good place to copy from for a spot at (x, y) of the given size (fractions of the picture): the nearby
 /// patch whose surroundings look most like the surroundings of the spot, and which is itself plain.
 pub fn suggest_source(img: &RgbImage, x: f32, y: f32, size: f32) -> (f32, f32) {
@@ -471,6 +507,43 @@ mod tests {
         let out = apply_spots(&img, &[spot(SpotMode::Heal, 0.5, 0.5, 0.75, 0.5, 0.12)]);
         assert!((out.get_pixel(100, 100)[0] as i32 - 120).abs() <= 3, "the speck is gone: {}", out.get_pixel(100, 100)[0]);
         assert!((out.get_pixel(97, 103)[0] as i32 - 120).abs() <= 3);
+    }
+
+    #[test]
+    fn a_spot_grows_to_cover_a_soft_speck_and_only_then() {
+        // a soft dark speck about 40 px across on a slope of brightness
+        let img = RgbImage::from_fn(600, 400, |x, y| {
+            let d = ((x as f32 + 0.5 - 300.0).powi(2) + (y as f32 + 0.5 - 200.0).powi(2)).sqrt();
+            Rgb([(150.0 + x as f32 * 0.05 - 80.0 * (1.0 - smoothstep(8.0, 20.0, d))) as u8; 3])
+        });
+        let worst = |size: f32| {
+            let (sx, sy) = suggest_source(&img, 0.5, 0.5, size);
+            let s = Spot { id: "a".into(), visible: true, mode: SpotMode::Heal, x: 0.5, y: 0.5, sx, sy, size, feather: 0.5, opacity: 1.0 };
+            let out = apply_spots(&img, &[s]);
+            (270..330).map(|x| (out.get_pixel(x, 200)[0] as f32 - (150.0 + x as f32 * 0.05)).abs()).fold(0.0, f32::max)
+        };
+        let small = 40.0 / 600.0;
+        let grown = cover_speck(&img, 0.5, 0.5, small, 0.5);
+        assert!(grown > small * 1.1 && grown <= small * 2.0, "{grown}");
+        assert!(worst(small) > 6.0, "the case this is for: {}", worst(small));
+        assert!(worst(grown) < 4.0, "{}", worst(grown));
+        // a circle smaller than the speck, as it is while zoomed in, grows to more than twice its size
+        let tiny = 22.0 / 600.0;
+        let grown = cover_speck(&img, 0.5, 0.5, tiny, 0.5);
+        assert!(grown > tiny * 2.0 && worst(grown) < 4.0, "{grown} {}", worst(grown));
+        // a circle wholly inside a speck with a flat middle grows past it as well
+        let flat = RgbImage::from_fn(600, 400, |x, y| {
+            let d = ((x as f32 + 0.5 - 300.0).powi(2) + (y as f32 + 0.5 - 200.0).powi(2)).sqrt();
+            Rgb([(170.0 - 80.0 * (1.0 - smoothstep(14.0, 20.0, d))) as u8; 3])
+        });
+        assert!(cover_speck(&flat, 0.5, 0.5, 14.0 / 600.0, 0.5) * 300.0 > 20.0);
+        // big enough already, nothing there, or something far bigger than the circle: the size asked for
+        assert_eq!(cover_speck(&img, 0.5, 0.5, 0.2, 0.5), 0.2);
+        assert_eq!(cover_speck(&img, 0.2, 0.3, small, 0.5), small);
+        assert_eq!(cover_speck(&img, 0.5, 0.5, 0.012, 0.5), 0.012);
+        // a busy surrounding
+        let busy = RgbImage::from_fn(600, 400, |x, y| Rgb([((x * 37 + y * 91) % 200) as u8; 3]));
+        assert_eq!(cover_speck(&busy, 0.5, 0.5, small, 0.5), small);
     }
 
     #[test]

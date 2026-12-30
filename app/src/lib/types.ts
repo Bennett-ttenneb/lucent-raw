@@ -1230,7 +1230,8 @@ export interface Api {
   /** What the person would probably do to this photo, learned from the photos they have edited. Refused when there are too few. */
   styleSuggest(id: number): Promise<StyleSuggestion>
   /** A good place to copy from for a new spot at (x, y) of this size (fractions of the picture). */
-  developSpotSource(id: number, x: number, y: number, size: number): Promise<[number, number]>
+  /** where to copy from, and the size the spot needs to cover the speck under it */
+  developSpotSource(id: number, recipe: Recipe, x: number, y: number, size: number, feather: number): Promise<[number, number, number]>
   presetList(): Promise<PresetRow[]>
   presetCreate(name: string, group: string | null, groups: string[], recipe: Recipe): Promise<number>
   presetRename(id: number, name: string): Promise<void>
