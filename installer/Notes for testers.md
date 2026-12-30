@@ -38,7 +38,17 @@ Thank you for trying Lucent Raw. This is an early version (0.1). It is a RAW pho
 - **Windows.** Windows 10 or 11, 64-bit, with Microsoft's WebView2 (already on Windows 11 and on up-to-date Windows 10).
 - **Linux.** 64-bit, with WebKitGTK 4.1 (the builds are made on Ubuntu 22.04, so use that or newer). Print and display profiles do not work on Linux.
 
-## New in this build (Beta 26)
+## New in this build (Beta 27)
+
+- **Relight has a Depth slider on each light.** After Measure depth, move a light from the background (0) toward what is near (100). A light low over the background lights the background and leaves the subject alone.
+- **Relight is faster.** An export with lights is about 7 times quicker (a 24 megapixel photo went from 2.7 s to 0.4 s on the test laptop), and the preview while you drag a light is quicker too.
+- **The 50% zoom is faster to pan** (about 3 times quicker on the test laptop): it is drawn from a half-size copy of the picture.
+- **Zoom with a pinch or the wheel steps as you move**, so a big pinch goes past one level instead of stopping after one.
+- **The module selector is liquid glass,** with a glossy pill that slides to the module you choose. Changing between dark and light fades the colours instead of flashing (not when your computer is set to reduce motion).
+- **New icons:** Retouch is a makeup brush, Relight a studio light, Print a printer.
+- **A quieter title bar:** the Lucent Raw name is gone from it (the small logo stays), the bar is a little shorter, and the donate buttons are only under Licence in Preferences.
+
+## Before that (Beta 26)
 
 - **A Get started page.** It opens after the first-run tour finishes, and any time from Help > Get started: five first things to do, each with a button (import, cull, develop, export, shortcuts).
 - **A What's new window** opens after an update and lists what changed since the version you last saw. It is also in Help > What's new. Someone who has just installed sees the tour and Get started instead.

@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { usePrefs } from '../lib/prefs'
 import { LicenceChip } from './Licence'
-import { DonateButton, UpdateChip } from './Update'
+import { UpdateChip } from './Update'
 import { SavedFilters } from './SavedFilters'
 import { fillStyle } from './SliderRow'
 import { api } from '../lib/api'
-import { Monogram, Wordmark } from './Logo'
+import { Monogram } from './Logo'
 import { libraryRedo, libraryUndo, useLibrarySteps, useStore, type ModuleId } from '../lib/store'
 import { useTheme } from '../lib/theme'
 import { LABELS, type Filters, type Label, type MetadataValues } from '../lib/types'
@@ -37,10 +37,32 @@ function TabIcon({ id }: { id: ModuleId }) {
         <path d="M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5zM12 6.5v13" />
       </svg>
     )
+  if (id === 'retouch')
+    // a makeup brush: the handle, the metal band and the tuft of soft bristles
+    return (
+      <svg {...common}>
+        <path d="M20.5 3.5l-8 8" />
+        <path d="M11 8.5l4.5 4.5" />
+        <path d="M11.8 12.2c-3 .1-5.7 2.2-6.5 6.3-.2 1 .3 1.7 1.3 1.5 3.9-.7 6-3.3 6.2-6.8" />
+        <path d="M8 16.5l-1.2 1.8" />
+      </svg>
+    )
+  if (id === 'relight')
+    // a studio light hanging over the picture, with its beams
+    return (
+      <svg {...common}>
+        <path d="M12 2.5V5" />
+        <path d="M7.5 5h9l3 7h-15z" />
+        <path d="M7.5 15.5l-1.3 4M12 15.5v4.5M16.5 15.5l1.3 4" />
+      </svg>
+    )
+  // print: a printer
   return (
     <svg {...common}>
-      <path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z" />
-      <path d="M18.5 16.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z" />
+      <path d="M7 8.5V3.5h10v5" />
+      <path d="M7 17H5a2 2 0 0 1-2-2v-4.5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2V15a2 2 0 0 1-2 2h-2" />
+      <rect x="7" y="13.5" width="10" height="7" rx="1" />
+      <path d="M17.5 11.2h.01" />
     </svg>
   )
 }
@@ -78,14 +100,29 @@ function ThemeButton() {
 export function ModuleBar() {
   const hideAi = usePrefs((s) => s.hideAi)
   const module = useStore((s) => s.module)
+  // the glass pill under the chosen module slides to the next one
+  const nav = useRef<HTMLElement>(null)
+  const [glass, setGlass] = useState<{ x: number; w: number } | null>(null)
+  useLayoutEffect(() => {
+    const el = nav.current
+    if (!el) return
+    const place = () => {
+      const b = el.querySelector<HTMLElement>('[aria-selected=true]')
+      if (b) setGlass((g) => (g && g.x === b.offsetLeft && g.w === b.offsetWidth ? g : { x: b.offsetLeft, w: b.offsetWidth }))
+    }
+    place()
+    const ro = new ResizeObserver(place)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [module])
   return (
     <header className="modbar">
       <h1 className="sr">Lucent Raw</h1>
       <div className="identity">
-        <Monogram height={30} />
-        <Wordmark />
+        <Monogram height={26} />
       </div>
-      <nav className="modules" role="tablist" aria-label="Modules">
+      <nav className="modules" role="tablist" aria-label="Modules" ref={nav}>
+        {glass && <span className="glass-slider" aria-hidden style={{ transform: `translateX(${glass.x}px)`, width: glass.w }} />}
         {MODULES.map((m) => (
           <button key={m.id} role="tab" aria-selected={module === m.id} onClick={() => useStore.setState({ module: m.id })}>
             <TabIcon id={m.id} />
@@ -95,7 +132,6 @@ export function ModuleBar() {
       </nav>
       <div className="modbar-end">
         <UpdateChip />
-        <DonateButton small />
         <LicenceChip />
         <ThemeButton />
         <button type="button" className="help-btn ai-btn" aria-label="Preferences" title="Preferences" onClick={() => useStore.setState({ preferencesOpen: true })}>

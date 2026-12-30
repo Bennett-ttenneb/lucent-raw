@@ -8,21 +8,23 @@ import { SliderRow } from './SliderRow'
 
 const store = () => useDevelop.getState()
 const MAX_LIGHTS = 4
-const NEW_LIGHT: RelightLight = { x: 0.5, y: 0.35, height: 0.5, size: 0.6, brightness: 50, colour: [255, 244, 224] }
+const NEW_LIGHT: RelightLight = { x: 0.5, y: 0.35, height: 0.5, size: 0.6, brightness: 50, colour: [255, 244, 224], depth: 0 }
 
 const hex = (c: [number, number, number]) => `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`
 const fromHex = (h: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) as [number, number, number]
 
-type Field = { key: 'x' | 'y' | 'height' | 'size' | 'brightness'; label: string; min: number; max: number; step: number; digits: number; scale?: number }
+type Field = { key: 'x' | 'y' | 'height' | 'size' | 'brightness' | 'depth'; label: string; min: number; max: number; step: number; digits: number; scale?: number }
 const FIELDS: Field[] = [
   { key: 'brightness', label: 'Brightness', min: -100, max: 100, step: 1, digits: 0 },
   { key: 'x', label: 'Across', min: 0, max: 100, step: 1, digits: 0, scale: 100 },
   { key: 'y', label: 'Down', min: 0, max: 100, step: 1, digits: 0, scale: 100 },
   { key: 'height', label: 'Height', min: 5, max: 200, step: 1, digits: 0, scale: 100 },
   { key: 'size', label: 'Reach', min: 5, max: 300, step: 1, digits: 0, scale: 100 },
+  // where the light stands in the depth of the picture: low lights the background, high lights what is near. Only with a depth measurement.
+  { key: 'depth', label: 'Depth', min: 0, max: 100, step: 1, digits: 0, scale: 100 },
 ]
 
-function LightControls({ index, light }: { index: number; light: RelightLight }) {
+function LightControls({ index, light, hasDepth }: { index: number; light: RelightLight; hasDepth: boolean }) {
   const set = (patch: Partial<RelightLight>) => {
     const r = store().recipe.relight
     store().live({ relight: { ...r, lights: r.lights.map((l, i) => (i === index ? { ...l, ...patch } : l)) } })
@@ -31,14 +33,14 @@ function LightControls({ index, light }: { index: number; light: RelightLight })
   return (
     <fieldset className="sgroup">
       <legend>Light {index + 1}</legend>
-      {FIELDS.map((f) => {
+      {FIELDS.filter((f) => f.key !== 'depth' || hasDepth).map((f) => {
         const k = f.scale ?? 1
         return (
           <SliderRow
             key={f.key}
             id={`sl-light-${index}-${f.key}`}
             label={f.label}
-            value={Math.round(light[f.key] * k)}
+            value={Math.round((light[f.key] ?? NEW_LIGHT[f.key] ?? 0) * k)}
             min={f.min}
             max={f.max}
             step={f.step}
@@ -226,10 +228,10 @@ export function RelightPanel() {
           onReset={() => change({ ...store().recipe.relight, relief: 50 }, 'Relight: 3D shape')}
         />
       ) : (
-        <p className="hint">Without a depth measurement the picture is treated as a flat wall, so a light makes a pool of light. Press Measure depth for a light that follows the shapes in the photo.</p>
+        <p className="hint">Without a depth measurement the picture is treated as a flat wall, so a light makes a pool of light. Press Measure depth for a light that follows the shapes in the photo. After that each light has a Depth slider: low puts it at the background (a light low over the background lights the background and leaves the subject alone), high puts it level with what is near.</p>
       )}
       {relight.lights.map((l, i) => (
-        <LightControls key={i} index={i} light={l} />
+        <LightControls key={i} index={i} light={l} hasDepth={!!relight.depth} />
       ))}
     </Panel>
   )

@@ -21,8 +21,17 @@ const computerIsLight = () => typeof matchMedia === 'function' && matchMedia('(p
 /** The theme that is shown for a choice. */
 export const resolveTheme = (choice: ThemeChoice, systemLight: boolean = computerIsLight()): Theme => (choice === 'system' ? (systemLight ? 'light' : 'dark') : choice)
 
-function show(theme: Theme) {
-  if (typeof document !== 'undefined') document.documentElement.dataset.theme = theme
+let fade: ReturnType<typeof setTimeout> | undefined
+/** Put a theme on the page. A change the person made fades the colours over a moment instead of flashing. */
+function show(theme: Theme, animate = false) {
+  if (typeof document === 'undefined') return
+  const root = document.documentElement
+  if (animate && !(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+    root.classList.add('theme-fade')
+    clearTimeout(fade)
+    fade = setTimeout(() => root.classList.remove('theme-fade'), 450)
+  }
+  root.dataset.theme = theme
 }
 
 export const useTheme = create<{ choice: ThemeChoice; theme: Theme; setChoice(c: ThemeChoice): void; toggle(): void }>((set, get) => ({
@@ -30,7 +39,7 @@ export const useTheme = create<{ choice: ThemeChoice; theme: Theme; setChoice(c:
   theme: resolveTheme(load()),
   setChoice(choice) {
     const theme = resolveTheme(choice)
-    show(theme)
+    show(theme, true)
     set({ choice, theme })
     try {
       localStorage.setItem(KEY, choice)
@@ -51,7 +60,7 @@ export function initTheme() {
     matchMedia('(prefers-color-scheme: light)').addEventListener?.('change', (e) => {
       if (useTheme.getState().choice !== 'system') return
       const theme = resolveTheme('system', e.matches)
-      show(theme)
+      show(theme, true)
       useTheme.setState({ theme })
     })
   }

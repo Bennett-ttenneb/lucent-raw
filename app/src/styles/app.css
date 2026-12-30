@@ -717,3 +717,15 @@ html[data-lights="dim"] .app, html[data-lights="dim"] .main, html[data-lights="d
 .getstarted{list-style:none;margin:var(--space-4) 0;padding:0;display:grid;gap:var(--space-4)}
 .getstarted li{padding:var(--space-4);border:1px solid var(--color-border);border-radius:var(--radius-md)}
 .getstarted p{margin:var(--space-2) 0 var(--space-3)}
+
+/* the module selector as liquid glass: a frosted bar, with a glossy pill that slides under the chosen module */
+.modules{position:relative;background:linear-gradient(180deg,color-mix(in srgb,var(--color-text) 11%,transparent),color-mix(in srgb,var(--color-text) 3%,transparent));border:1px solid color-mix(in srgb,var(--color-text) 16%,transparent);-webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6);box-shadow:inset 0 1px 0 rgb(255 255 255 / .22),inset 0 -1px 0 rgb(0 0 0 / .2),0 8px 20px -10px rgb(0 0 0 / .55)}
+.modules button,.modules button:first-child{position:relative;z-index:1;background:none}
+.modules button:hover{background:color-mix(in srgb,var(--color-text) 9%,transparent)}
+.modules button[aria-selected=true],.modules button[aria-selected=true]:hover{background:none;color:var(--color-on-accent)}
+.glass-slider{position:absolute;z-index:0;top:4px;left:0;height:36px;box-sizing:border-box;border-radius:var(--radius-pill);pointer-events:none;background:linear-gradient(180deg,color-mix(in srgb,#fff 24%,var(--color-accent)),var(--color-accent) 60%);box-shadow:inset 0 1px 0 rgb(255 255 255 / .6),inset 0 -2px 5px rgb(0 0 0 / .2),0 6px 16px -5px color-mix(in srgb,var(--color-accent) 75%,transparent);transition:transform .5s cubic-bezier(.34,1.5,.64,1),width .5s cubic-bezier(.34,1.5,.64,1)}
+.modules button svg{transition:transform .3s cubic-bezier(.34,1.5,.64,1)}
+.modules button[aria-selected=true] svg{transform:scale(1.12)}
+/* a change of theme fades the colours for a moment (the class is on the page only then) */
+html.theme-fade *,html.theme-fade *::before,html.theme-fade *::after{transition:background-color .4s ease,color .4s ease,border-color .4s ease,fill .4s ease,stroke .4s ease,box-shadow .4s ease!important}
+@media (prefers-reduced-motion:reduce){.glass-slider,.modules button svg{transition:none}html.theme-fade *,html.theme-fade *::before,html.theme-fade *::after{transition:none!important}}

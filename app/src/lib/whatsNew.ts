@@ -6,6 +6,14 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '0.1.0-beta27',
+    items: [
+      'Relight: each light has a Depth slider (after Measure depth), so you can light just the background. Relight is also about 7 times faster to export.',
+      'The 50% zoom pans about 3 times faster, and a pinch or the wheel steps as you move.',
+      'A liquid-glass module selector that slides to the module you choose, new icons for Retouch, Relight and Print, and a quieter title bar.',
+    ],
+  },
+  {
     version: '0.1.0-beta26',
     items: [
       'A Get started page opens after the first-run tour (and from Help > Get started), and this What\'s new window opens after an update (and from Help > What\'s new).',

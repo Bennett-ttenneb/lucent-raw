@@ -234,6 +234,7 @@ export const tauriApi: Api = {
   snapshotDelete: (id) => call('snapshot_delete', { id }),
   zoomOpen: (id, recipe) => call('develop_zoom_open', { id, recipe }),
   zoomClose: () => call('develop_zoom_close'),
-  regionUrl: (id, recipe, x, y, w, h, version) => `${THUMB}/render/${id}?r=${encodeURIComponent(JSON.stringify(recipe))}&zoom=1&x=${x}&y=${y}&w=${w}&h=${h}&v=${version}&e=${epoch}`,
+  regionUrl: (id, recipe, x, y, w, h, version, scale = 1) =>
+    `${THUMB}/render/${id}?r=${encodeURIComponent(JSON.stringify(recipe))}&zoom=1&x=${x}&y=${y}&w=${w}&h=${h}${scale < 1 ? `&s=${scale}` : ''}&v=${version}&e=${epoch}`,
   on: (event, cb) => listen(event, (e) => cb(e.payload as never)),
 }

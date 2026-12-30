@@ -31,6 +31,24 @@ test.describe('F31 relight', () => {
     await expect(panel.getByRole('slider', { name: 'Brightness', exact: true })).toHaveCount(1)
   })
 
+  test('RL10 a light has a Depth slider once depth is measured, and moving it is one history step', async ({ page }) => {
+    await openRelight(page)
+    const panel = page.getByRole('complementary', { name: 'Relight controls' })
+    const history = page.getByRole('list', { name: /Edit history/ })
+    await panel.getByRole('button', { name: 'Add a light' }).click()
+    await expect(panel.getByRole('slider', { name: 'Brightness', exact: true })).toBeVisible()
+    await expect(panel.getByRole('slider', { name: 'Depth', exact: true })).toHaveCount(0) // nothing to place it in yet
+    await panel.getByRole('button', { name: 'Measure depth' }).click()
+    const depth = panel.getByRole('slider', { name: 'Depth', exact: true })
+    await expect(depth).toHaveValue('0')
+    const box = panel.getByRole('textbox', { name: 'Depth value', exact: true })
+    await box.click()
+    await box.fill('70')
+    await box.press('Enter')
+    await expect(depth).toHaveValue('70')
+    await expect(history.getByRole('button', { name: /Light 1: depth/ })).toBeVisible()
+  })
+
   test('RL2 at most four lights can be added', async ({ page }) => {
     await openRelight(page)
     const panel = page.getByRole('complementary', { name: 'Relight controls' })

@@ -664,6 +664,8 @@ export interface RelightLight {
   size: number
   /** -100 darkens, 100 is about two stops at the brightest spot */
   brightness: number
+  /** 0 (the background) to 1 (the nearest things): how far toward the camera the light stands in the depth of the picture. Needs a depth measurement. */
+  depth?: number
   colour: [number, number, number]
 }
 
@@ -1243,7 +1245,8 @@ export interface Api {
   /** Let go of the full-size picture. */
   zoomClose(): Promise<void>
   /** A window (x, y, w, h in full-size pixels) of the full-size picture with the recipe applied. */
-  regionUrl(id: number, recipe: Recipe, x: number, y: number, w: number, h: number, version: number): string
+  /** A window of the full-size picture, in its pixels. Under 100% (scale below 1) it is drawn from a copy made that much smaller, so it costs no more than the 100% view. */
+  regionUrl(id: number, recipe: Recipe, x: number, y: number, w: number, h: number, version: number, scale?: number): string
   on<T>(event: 'import:progress' | 'preview:ready' | 'preview:edited' | 'preview:progress' | 'export:progress' | 'enlarge:progress' | 'cull:progress' | 'book:progress' | 'missing:progress' | 'xmp:progress' | 'smart:progress' | 'merge:progress' | 'watch:imported' | 'watch:newest' | 'second:show' | 'second:closed' | 'catalog:changed', cb: (p: T) => void): Promise<() => void>
 }
 

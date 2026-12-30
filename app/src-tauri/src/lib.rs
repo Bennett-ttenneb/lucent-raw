@@ -103,6 +103,31 @@ struct FullCache {
     full: Arc<image::RgbImage>,
     crop_key: String,
     cropped: Arc<image::RgbImage>,
+    /// `cropped` made smaller for the zoom levels under 100%, and its size as a percentage: built when first asked for
+    scaled: Option<(u32, Arc<image::RgbImage>)>,
+}
+
+/// The picture at half the width and height: each new pixel is the average of the four it covers. Much quicker than a
+/// general resize, and what the 50% zoom is drawn from.
+fn half_size(img: &image::RgbImage) -> image::RgbImage {
+    let (w, h) = ((img.width() / 2).max(1), (img.height() / 2).max(1));
+    let (sw, sh) = (img.width() as usize, img.height() as usize);
+    let src = img.as_raw();
+    let mut out = vec![0u8; w as usize * h as usize * 3];
+    develop::par_bands(&mut out, w as usize * 3, |y0, band| {
+        for (ry, row) in band.chunks_exact_mut(w as usize * 3).enumerate() {
+            let y = (y0 + ry) * 2;
+            let (r0, r1) = (y.min(sh - 1) * sw * 3, (y + 1).min(sh - 1) * sw * 3);
+            for x in 0..w as usize {
+                let (c0, c1) = ((x * 2).min(sw - 1) * 3, (x * 2 + 1).min(sw - 1) * 3);
+                for c in 0..3 {
+                    let sum = src[r0 + c0 + c] as u32 + src[r0 + c1 + c] as u32 + src[r1 + c0 + c] as u32 + src[r1 + c1 + c] as u32;
+                    row[x * 3 + c] = ((sum + 2) / 4) as u8;
+                }
+            }
+        }
+    });
+    image::RgbImage::from_raw(w, h, out).expect("the size of the buffer")
 }
 
 /// What the full-size picture was prepared for: the crop and the lens and transform settings.
@@ -138,7 +163,7 @@ fn ensure_full(state: &AppState, id: i64, recipe: &Recipe) -> Result<Arc<image::
     };
     let bent = if r.geometry.is_identity() { cleaned } else { Arc::new(geometry::apply_geometry(&cleaned, &r.geometry)) };
     let cropped = if r.has_crop() { Arc::new(develop::apply_crop(&bent, &r.crop)) } else { bent };
-    *state.full.lock().map_err(|_| "busy".to_string())? = Some(FullCache { id, full, crop_key: key, cropped: cropped.clone() });
+    *state.full.lock().map_err(|_| "busy".to_string())? = Some(FullCache { id, full, crop_key: key, scaled: None, cropped: cropped.clone() });
     Ok(cropped)
 }
 
@@ -3451,15 +3476,33 @@ fn serve_render(state: &AppState, id: i64, query: Option<&str>) -> tauri::http::
     if param("zoom=").is_some() {
         // 1:1: a window of the full-size picture, x y w h in its pixels
         let num = |k: &str| param(k).and_then(|v| v.parse::<f64>().ok()).map_or(0, |v| v.max(0.0).round() as u32);
-        let cropped = match state.full.lock() {
-            Ok(g) => match g.as_ref() {
-                Some(c) if c.id == id && c.crop_key == crop_key(&recipe.sanitized()) => c.cropped.clone(),
+        // the 50% view is made from a half-size copy: a window of the same number of pixels as the 100% view, not four times as many
+        let scale = param("s=").and_then(|v| v.parse::<f32>().ok()).filter(|s| *s >= 0.1 && *s < 1.0);
+        let (cropped, k) = match state.full.lock() {
+            Ok(mut g) => match g.as_mut() {
+                Some(c) if c.id == id && c.crop_key == crop_key(&recipe.sanitized()) => match scale {
+                    None => (c.cropped.clone(), 1.0),
+                    Some(s) => {
+                        let pct = (s * 100.0).round() as u32;
+                        let img = match &c.scaled {
+                            Some((p, i)) if *p == pct => i.clone(),
+                            _ => {
+                                let (w, h) = (((c.cropped.width() as f32 * s).round() as u32).max(1), ((c.cropped.height() as f32 * s).round() as u32).max(1));
+                                let i = Arc::new(if pct == 50 { half_size(&c.cropped) } else { image::imageops::resize(&*c.cropped, w, h, image::imageops::FilterType::Triangle) });
+                                c.scaled = Some((pct, i.clone()));
+                                i
+                            }
+                        };
+                        (img, pct as f32 / 100.0)
+                    }
+                },
                 _ => return fail(409), // not prepared for this photo and crop: the page asks again
             },
             Err(_) => return fail(500),
         };
         let started = std::time::Instant::now();
-        let out = develop::render_region(&cropped, &recipe, num("x="), num("y="), num("w="), num("h="));
+        let at = |key: &str| (num(key) as f32 * k).round() as u32;
+        let out = develop::render_region(&cropped, &recipe, at("x="), at("y="), at("w=").max(1), at("h=").max(1));
         return bmp_response(out, started, &format!("region {id}"));
     }
     let proxy = {
@@ -4304,6 +4347,22 @@ mod catalog_tests {
         std::fs::write(pdir.join("notes.txt"), "keep").unwrap();
         clear_previews(&pdir, true);
         assert!(pdir.join("notes.txt").is_file());
+    }
+
+    #[test]
+    fn half_size_averages_each_block_of_four_and_copes_with_odd_sizes() {
+        // 4 by 2: two blocks, (0,10,20,30) and (100,100,100,100) in the red channel
+        let mut img = image::RgbImage::new(4, 2);
+        for (x, y, v) in [(0, 0, 0u8), (1, 0, 10), (0, 1, 20), (1, 1, 30), (2, 0, 100), (3, 0, 100), (2, 1, 100), (3, 1, 100)] {
+            img.put_pixel(x, y, image::Rgb([v, v / 2, 255]));
+        }
+        let half = half_size(&img);
+        assert_eq!(half.dimensions(), (2, 1));
+        assert_eq!(half.get_pixel(0, 0).0, [15, 8, 255]); // (0+10+20+30)/4 = 15, 7.5 rounds to 8
+        assert_eq!(half.get_pixel(1, 0).0, [100, 50, 255]);
+        // an odd size drops the last row and column and never reads outside
+        assert_eq!(half_size(&image::RgbImage::new(5, 3)).dimensions(), (2, 1));
+        assert_eq!(half_size(&image::RgbImage::new(1, 1)).dimensions(), (1, 1));
     }
 
     #[test]

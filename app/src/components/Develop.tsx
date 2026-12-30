@@ -76,7 +76,7 @@ function useRendered(photoId: number | null, recipe: Recipe, saved: Recipe, show
   // the frame tool shows the whole picture to frame, so the crop (and what is placed on the cropped picture) is left out
   const base = showOriginal ? (zoom.on ? { ...DEFAULT_RECIPE, crop: recipe.crop } : DEFAULT_RECIPE) : framing ? { ...recipe, crop: DEFAULT_RECIPE.crop, masks: [], spots: [], redEyes: [], portraits: [] } : previewing ? hover : recipe
   const url =
-    photoId === null ? null : win ? api().regionUrl(photoId, base, win.x, win.y, win.w, win.h, version) : api().renderUrl(photoId, base, version, painting ? PAINT_EDGE : dragging ? (lensIsDefault(base) && transformIsDefault(base) && !anyPortraitActive(base.portraits) ? (base.texture !== 0 || base.clarity !== 0 || base.dehaze !== 0 ? PRESENCE_EDGE : DRAG_EDGE) : GEOMETRY_EDGE) : 0, previewing || showOriginal ? undefined : overlayId, showOriginal ? undefined : proof)
+    photoId === null ? null : win ? api().regionUrl(photoId, base, win.x, win.y, win.w, win.h, version, zoom.level < 1 ? zoom.level : 1) : api().renderUrl(photoId, base, version, painting ? PAINT_EDGE : dragging ? (lensIsDefault(base) && transformIsDefault(base) && !anyPortraitActive(base.portraits) ? (base.texture !== 0 || base.clarity !== 0 || base.dehaze !== 0 ? PRESENCE_EDGE : DRAG_EDGE) : GEOMETRY_EDGE) : 0, previewing || showOriginal ? undefined : overlayId, showOriginal ? undefined : proof)
 
   useEffect(() => {
     const st = loop.current
@@ -984,19 +984,24 @@ export function DevelopStage({ onImage }: { onImage: (img: HTMLImageElement | nu
     const el = stage.current
     if (!el) return
     let last = 0
+    let acc = 0 // how far the wheel or the pinch has gone since the last step
     const onWheel = (e: WheelEvent) => {
       const d = useDevelop.getState()
       if (d.cropEdit) return
       if (e.ctrlKey || e.metaKey) {
         e.preventDefault() // the picture zooms, not the whole window
         const now = performance.now()
-        const first = now - last > 350 // a whole pinch or a spin of the wheel is one step
+        if (now - last > 350) acc = 0 // a new gesture
         last = now
-        if (!first) return
+        // a mouse notch (100 or so) is one step; a pinch sends many small ones, so it steps as it travels
+        acc += e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientHeight : 1)
+        if (Math.abs(acc) < 50 || d.zoom.loading) return
+        const dir = acc < 0 ? 1 : -1
+        acc = 0
         const f = d.zoom.on ? null : fractionsAt(el, e.clientX, e.clientY)
         if (f) setZoomAim(f)
         const r = el.getBoundingClientRect()
-        void d.zoomStep(e.deltaY < 0 ? 1 : -1, f?.[0], f?.[1], (e.clientX - r.left - r.width / 2) * dpr, (e.clientY - r.top - r.height / 2) * dpr)
+        void d.zoomStep(dir, f?.[0], f?.[1], (e.clientX - r.left - r.width / 2) * dpr, (e.clientY - r.top - r.height / 2) * dpr)
         return
       }
       if (!d.zoom.on) return

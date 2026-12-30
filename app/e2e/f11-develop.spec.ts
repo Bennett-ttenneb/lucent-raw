@@ -437,6 +437,18 @@ test.describe('F05 develop: 1:1 zoom and pan', () => {
     await expect(zoomImg(page)).toHaveCount(0)
   })
 
+  test('F05-Z9 a pinch (many small Ctrl+wheel events) steps as it travels, not once for the whole gesture', async ({ page }) => {
+    await openDevelop(page)
+    await page.keyboard.press('z')
+    await expect(zoomImg(page)).toBeVisible()
+    const p = await at(page, 0.5, 0.5)
+    await page.mouse.move(p.x, p.y)
+    await page.keyboard.down('Control')
+    for (let i = 0; i < 12; i++) await page.mouse.wheel(0, -10) // 120 in all: two steps
+    await page.keyboard.up('Control')
+    await expect(page.locator('.zoom-badge')).toHaveText('400%')
+  })
+
   test('F05-Z7 at 200% the same pixels are drawn twice as large as at 100%', async ({ page }) => {
     await openDevelop(page)
     await page.keyboard.press('z')

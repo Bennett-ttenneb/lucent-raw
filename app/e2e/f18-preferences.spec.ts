@@ -108,7 +108,7 @@ test.describe('F18 preferences', () => {
     await expect(dlg3.getByText('Beta 2 is available.')).toBeVisible()
   })
 
-  test('PF9 the Buy the developer a coffee button is in the header and under Licence when there is a donation page, and nowhere when there is not', async ({ page }) => {
+  test('PF9 the Buy the developer a coffee button is under Licence in Preferences (not in the title bar) when there is a donation page, and nowhere when there is not', async ({ page }) => {
     // none by default
     const dlg = await openPrefs(page)
     await expect(page.getByRole('button', { name: /Buy the developer a coffee/ })).toHaveCount(0)
@@ -117,7 +117,7 @@ test.describe('F18 preferences', () => {
     await expect(free.getByText('Lucent Raw is free to use, and nothing is locked. No licence key is needed.')).toBeVisible()
     await expect(free.getByRole('textbox', { name: 'Licence key' })).toHaveCount(0)
     await expect(free.getByRole('button', { name: /Buy the developer a coffee/ })).toBeVisible()
-    await expect(page.getByRole('button', { name: /Buy the developer a coffee/ })).toHaveCount(2) // the header and Preferences
+    await expect(page.getByRole('button', { name: /Buy the developer a coffee/ })).toHaveCount(1) // Preferences only: the title bar stays uncluttered
     expect(dlg).toBeTruthy()
   })
 
