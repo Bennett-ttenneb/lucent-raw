@@ -136,7 +136,10 @@ fn crop_key(r: &Recipe) -> String {
 }
 
 /// Decode the photo at full size (once) and crop it by the recipe (again only when the crop changes).
-fn ensure_full(state: &AppState, id: i64, recipe: &Recipe) -> Result<Arc<image::RgbImage>, String> {
+/// `ahead` is a photo being prepared before anyone zooms in: it is not kept when another photo was put in its place meanwhile.
+fn ensure_full(state: &AppState, id: i64, recipe: &Recipe, ahead: bool) -> Result<Arc<image::RgbImage>, String> {
+    let kept = |state: &AppState| state.full.lock().map(|g| g.as_ref().map(|c| c.id)).map_err(|_| "busy".to_string());
+    let at_start = kept(state)?;
     let r = recipe.sanitized();
     let key = crop_key(&r);
     let known_full = {
@@ -163,7 +166,11 @@ fn ensure_full(state: &AppState, id: i64, recipe: &Recipe) -> Result<Arc<image::
     };
     let bent = if r.geometry.is_identity() { cleaned } else { Arc::new(geometry::apply_geometry(&cleaned, &r.geometry)) };
     let cropped = if r.has_crop() { Arc::new(develop::apply_crop(&bent, &r.crop)) } else { bent };
-    *state.full.lock().map_err(|_| "busy".to_string())? = Some(FullCache { id, full, crop_key: key, scaled: None, cropped: cropped.clone() });
+    let mut slot = state.full.lock().map_err(|_| "busy".to_string())?;
+    if ahead && slot.as_ref().map(|c| c.id) != at_start {
+        return Ok(cropped);
+    }
+    *slot = Some(FullCache { id, full, crop_key: key, scaled: None, cropped: cropped.clone() });
     Ok(cropped)
 }
 
@@ -3440,11 +3447,11 @@ async fn enlarge_preview(state: tauri::State<'_, AppState>, id: i64, recipe: Rec
 
 /// Prepare the 1:1 view: decode the full-size photo (a RAW takes a second or two) and crop it.
 #[tauri::command]
-async fn develop_zoom_open(state: tauri::State<'_, AppState>, id: i64, recipe: Recipe) -> Result<ZoomInfo, String> {
+async fn develop_zoom_open(state: tauri::State<'_, AppState>, id: i64, recipe: Recipe, ahead: Option<bool>) -> Result<ZoomInfo, String> {
     let st = state.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         let started = std::time::Instant::now();
-        let img = ensure_full(&st, id, &recipe)?;
+        let img = ensure_full(&st, id, &recipe, ahead.unwrap_or(false))?;
         if std::env::var_os("PENUMBRA_TIMING").is_some() {
             eprintln!("zoom open {id}: {:?}, {}x{}", started.elapsed(), img.width(), img.height());
         }

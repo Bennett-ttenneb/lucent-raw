@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { usePrefs } from '../lib/prefs'
 import { MAX_SPOTS, useDevelop } from '../lib/develop'
-import { moveSpotHandle, spotHandlePositions, type Pt, type SpotHandle } from '../lib/spotedit'
+import { MAX_SPOT_SIZE, MIN_SPOT_SIZE, moveSpotHandle, spotHandlePositions, type Pt, type SpotHandle } from '../lib/spotedit'
 import type { Spot } from '../lib/types'
 import type { Box } from './Masks'
 import { Panel } from './Primitives'
@@ -23,12 +23,25 @@ export function SpotOverlay({ box }: { box: Box }) {
   const defaults = useDevelop((s) => s.spotDefaults)
   const svg = useRef<SVGSVGElement>(null)
   const drag = useRef<{ handle: SpotHandle; id: string; from: Pt; spot: Spot } | null>(null)
-  const click = useRef<{ x: number; y: number; moved: boolean } | null>(null)
+  const click = useRef<{ x: number; y: number; lx: number; ly: number; moved: boolean } | null>(null)
   const pause = useRef<ReturnType<typeof setTimeout>>(undefined)
   const [cursor, setCursor] = useState<Pt | null>(null)
   const trail = useRef<Pt[]>([])
   const [trailView, setTrailView] = useState<Pt[]>([])
   useEffect(() => () => clearTimeout(pause.current), [])
+  // [ and ] make the circle for the next spot smaller or bigger
+  useEffect(() => {
+    if (!tool) return
+    const key = (e: KeyboardEvent) => {
+      if ((e.key !== '[' && e.key !== ']') || e.ctrlKey || e.metaKey || e.altKey) return
+      if ((e.target as HTMLElement).closest?.('input:not([type=range]), textarea, select') || document.querySelector('dialog[open]')) return
+      const { spotDefaults, setSpotDefaults } = useDevelop.getState()
+      const step = Math.max(0.005, Math.round(spotDefaults.size * 40) / 200) // a fifth of the size, in half percents
+      setSpotDefaults({ size: Math.min(MAX_SPOT_SIZE, Math.max(MIN_SPOT_SIZE, spotDefaults.size + (e.key === ']' ? step : -step))) })
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [tool])
   if (!tool && !selected) return null
 
   const { w, h } = box
@@ -72,7 +85,7 @@ export function SpotOverlay({ box }: { box: Box }) {
   const backgroundDown = (e: React.PointerEvent) => {
     if (!tool || e.button !== 0) return
     e.stopPropagation()
-    click.current = { x: e.clientX, y: e.clientY, moved: false }
+    click.current = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, moved: false }
     trail.current = [norm(e)]
     svg.current!.setPointerCapture(e.pointerId)
   }
@@ -84,6 +97,13 @@ export function SpotOverlay({ box }: { box: Box }) {
       store().liveSpot(d.id, moveSpotHandle(d.spot, d.handle, d.from, p, aspect))
     } else if (click.current && Math.hypot(e.clientX - click.current.x, e.clientY - click.current.y) > 4) {
       click.current.moved = true
+    }
+    // zoomed in, a drag moves the picture (with Fill it paints: the wheel pans there)
+    if (click.current?.moved && defaults.mode !== 'fill' && store().zoom.on) {
+      const dpr = window.devicePixelRatio || 1
+      store().panBy((click.current.lx - e.clientX) * dpr, (click.current.ly - e.clientY) * dpr)
+      click.current.lx = e.clientX
+      click.current.ly = e.clientY
     }
     if (click.current?.moved && defaults.mode === 'fill') {
       trail.current.push(p)
@@ -185,15 +205,15 @@ export function SpotsPanel() {
   const commit = (label: string) => {
     if (current) void store().commitSpots(`${spotName(store().recipe.spots, current.id)}: ${label}`)
   }
-  const slider = (key: 'size' | 'feather' | 'opacity', label: string, min: number, max: number, neutral: number) => (
+  const slider = (key: 'size' | 'feather' | 'opacity', label: string, min: number, max: number, neutral: number, step = 1) => (
     <SliderRow
       id={`sl-spot-${key}`}
       label={label}
-      value={Math.round(value(key) * 100)}
+      value={Math.round(value(key) * 1000) / 10}
       min={min}
       max={max}
-      step={1}
-      digits={0}
+      step={step}
+      digits={step < 1 ? 1 : 0}
       neutral={neutral}
       onLive={(v) => set({ [key]: v / 100 }, label)}
       onCommit={() => commit(label.toLowerCase())}
@@ -215,9 +235,9 @@ export function SpotsPanel() {
         {finding ? 'Looking…' : 'Find dust'}
       </button>
       {dustNote && <p role="status">{dustNote}</p>}
-      {tool && <p className="hint">Click a dust speck or blemish on the picture. The app finds a clean place to copy from; drag the second circle to choose another.</p>}
+      {tool && <p className="hint">Click a dust speck or blemish on the picture. The app finds a clean place to copy from; drag the second circle to choose another. The [ and ] keys make the circle smaller or bigger.</p>}
       {mode === 'fill' && <p className="hint">Fill removes something bigger: make the circle cover it, with a little room round it, or paint over it with a drag. The first time it takes a moment while the app paints what belongs there. It works best on a plain or evenly textured background (a wall, sky, grass); over cloth, faces or fine detail it leaves a smooth patch, and Clone is the better choice there.</p>}
-      {zoomed && <p className="hint">Spots are edited with the whole picture in view. Press Z to fit it.</p>}
+      {tool && <p className="hint">{zoomed ? (mode === 'fill' ? 'Zoomed in: turn the wheel to move around the picture.' : 'Zoomed in: click to remove, drag or turn the wheel to move around the picture.') : 'Small blemishes are easier up close: press Z for 100%, or hold Ctrl and turn the wheel.'}</p>}
       <div className="row" role="group" aria-label="Spot mode">
         <button type="button" className="btn sm" aria-pressed={mode === 'heal'} title="Match the patch to its surroundings" onClick={() => (current ? void store().setAndCommit({ spots: spots.map((s) => (s.id === current.id ? { ...s, mode: 'heal' } : s)) }, { label: `${spotName(spots, current.id)}: heal`, deltaText: null, valueText: null }) : store().setSpotDefaults({ mode: 'heal' }))}>
           Heal
@@ -233,7 +253,7 @@ export function SpotsPanel() {
       </div>
       <fieldset className="sgroup">
         <legend>{current ? spotName(spots, current.id) : 'New spots'}</legend>
-        {slider('size', 'Size', 1, 30, 4)}
+        {slider('size', 'Size', 0.5, 30, 4, 0.5)}
         {slider('feather', 'Feather', 0, 100, 50)}
         {slider('opacity', 'Opacity', 0, 100, 100)}
       </fieldset>

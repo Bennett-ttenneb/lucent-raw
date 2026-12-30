@@ -1241,7 +1241,8 @@ export interface Api {
   snapshotCreate(photoId: number, name: string, recipe: Recipe): Promise<number>
   snapshotDelete(id: number): Promise<void>
   /** Decode the photo at full size and crop it by the recipe, for the 1:1 view. Returns the size of that picture. */
-  zoomOpen(id: number, recipe: Recipe): Promise<{ width: number; height: number }>
+  /** `ahead`: prepared before anyone zooms in; it never replaces the photo being viewed */
+  zoomOpen(id: number, recipe: Recipe, ahead?: boolean): Promise<{ width: number; height: number }>
   /** Let go of the full-size picture. */
   zoomClose(): Promise<void>
   /** A window (x, y, w, h in full-size pixels) of the full-size picture with the recipe applied. */

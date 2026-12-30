@@ -181,7 +181,7 @@ export function RedEyePanel() {
       </button>
       {eyeNote && <p role="status">{eyeNote}</p>}
       {tool && <p className="hint">Click the middle of a red pupil. Only the strongly red pixels inside the circle change, so it does not have to be exact; drag the small dot to resize it.</p>}
-      {zoomed && <p className="hint">Red eye is edited with the whole picture in view. Press Z to fit it.</p>}
+      {zoomed && <p className="hint">Zoomed in: turn the wheel to move around the picture.</p>}
       <fieldset className="sgroup">
         <legend>{current ? eyeName(eyes, current.id) : 'New circles'}</legend>
         {slider('size', 'Size', 1, 20, 4)}

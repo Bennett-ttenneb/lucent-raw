@@ -691,7 +691,7 @@ export function MasksPanel() {
           Looking for the subject…
         </p>
       )}
-      {zoomed && <p className="hint">Masks are edited with the whole picture in view. Press Z to fit it.</p>}
+      {zoomed && <p className="hint">Zoomed in: turn the wheel to move around the picture. The coloured overlay only shows with the whole picture in view (press Z).</p>}
       {masks.length === 0 ? (
         <p className="hint">A mask limits adjustments to one part of the picture. Add one to begin.</p>
       ) : (

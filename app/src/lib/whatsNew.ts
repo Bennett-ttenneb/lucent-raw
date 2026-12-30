@@ -6,6 +6,14 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '0.1.0-beta28',
+    items: [
+      'Zooming no longer flashes blank, and each picture is drawn once instead of twice.',
+      'Remove blemishes while zoomed in: click to remove, drag to move around, [ and ] for the size of the circle. Masks, red eye, faces and Relight lights work zoomed in too.',
+      '100% opens sooner after you pause on a photo, and dialogs, menus and panels fade in softly.',
+    ],
+  },
+  {
     version: '0.1.0-beta27',
     items: [
       'Relight: each light has a Depth slider (after Measure depth), so you can light just the background. Relight is also about 7 times faster to export.',

@@ -38,7 +38,15 @@ Thank you for trying Lucent Raw. This is an early version (0.1). It is a RAW pho
 - **Windows.** Windows 10 or 11, 64-bit, with Microsoft's WebView2 (already on Windows 11 and on up-to-date Windows 10).
 - **Linux.** 64-bit, with WebKitGTK 4.1 (the builds are made on Ubuntu 22.04, so use that or newer). Print and display profiles do not work on Linux.
 
-## New in this build (Beta 27)
+## New in this build (Beta 28)
+
+- **Zooming no longer flashes blank.** Every picture was being drawn twice, and the screen could go empty for a moment when the zoom changed. It is now drawn once, which also saves work on every slider you move.
+- **Remove blemishes while zoomed in.** The Spot removal tool works from 50% to 400%: click to remove, drag or turn the wheel to move around. The [ and ] keys make the circle smaller or bigger, and it can be half the smallest size it had before.
+- **Masks, red eye, faces and Relight's lights** can be placed and moved while zoomed in too. The coloured mask overlay still needs the whole picture in view.
+- **100% opens sooner.** After you pause on a photo for a second, its full-size picture is made ready in the background.
+- **Softer changes:** dialogs, menus, panels and modules fade in (not when your computer is set to reduce motion).
+
+## Before that (Beta 27)
 
 - **Relight has a Depth slider on each light.** After Measure depth, move a light from the background (0) toward what is near (100). A light low over the background lights the background and leaves the subject alone.
 - **Relight is faster.** An export with lights is about 7 times quicker (a 24 megapixel photo went from 2.7 s to 0.4 s on the test laptop), and the preview while you drag a light is quicker too.

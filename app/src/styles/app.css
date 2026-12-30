@@ -729,3 +729,14 @@ html[data-lights="dim"] .app, html[data-lights="dim"] .main, html[data-lights="d
 /* a change of theme fades the colours for a moment (the class is on the page only then) */
 html.theme-fade *,html.theme-fade *::before,html.theme-fade *::after{transition:background-color .4s ease,color .4s ease,border-color .4s ease,fill .4s ease,stroke .4s ease,box-shadow .4s ease!important}
 @media (prefers-reduced-motion:reduce){.glass-slider,.modules button svg{transition:none}html.theme-fade *,html.theme-fade *::before,html.theme-fade *::after{transition:none!important}}
+
+/* small entrances: dialogs, menus, opened panels and the columns of a module. Only opacity on anything that can hold a fixed menu. */
+@keyframes fade-in{from{opacity:0}}
+@keyframes rise-in{from{opacity:0;transform:translateY(10px) scale(.985)}}
+.dialog[open]{animation:rise-in 180ms cubic-bezier(.2,.8,.3,1)}
+.dialog[open]::backdrop{animation:fade-in 180ms ease-out}
+.menu-list,.panel-menu{animation:fade-in 110ms ease-out}
+.pbody{animation:fade-in 160ms ease-out}
+.side,.center{animation:fade-in 200ms ease-out}
+.toast{animation:rise-in 180ms ease-out}
+@media (prefers-reduced-motion: reduce){.dialog[open]::backdrop{animation:none}}

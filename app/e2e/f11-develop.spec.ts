@@ -971,13 +971,22 @@ test.describe('F06 masks', () => {
     await expect(page.getByRole('button', { name: 'Radial centre' })).toBeVisible()
   })
 
-  test('F06-M8 at 100% the handles are hidden and the panel says why', async ({ page }) => {
+  test('F06-M8 at 100% the handles stay on the picture, and a brush stroke is painted where the pointer went', async ({ page }) => {
     await openDevelop(page)
     await add(page, '+ Linear')
     await page.keyboard.press('z')
     await expect(page.locator('img.zoom-img')).toBeVisible()
-    await expect(layer(page)).toHaveCount(0)
-    await expect(panel(page).getByText('Masks are edited with the whole picture in view')).toBeVisible()
+    await expect(layer(page)).toBeVisible()
+    await expect(panel(page).getByText(/^Zoomed in: turn the wheel/)).toBeVisible()
+    await add(page, '+ Brush')
+    const stage = (await page.locator('.stage').boundingBox())!
+    const [x, y] = [stage.x + stage.width * 0.4, stage.y + stage.height * 0.4]
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + 80, y, { steps: 5 })
+    await page.mouse.up()
+    await expect(page.getByRole('list', { name: /Edit history/ }).getByRole('button', { name: /brush stroke/ })).toBeVisible()
+    await expect(page.locator('img.zoom-img')).toBeVisible() // painting neither zooms out nor pans
   })
 
   test('F06-M9 the edge cases: out-of-range values are clamped and a sixteenth mask is refused', async ({ page }) => {
@@ -1170,8 +1179,92 @@ test.describe('F07 spot removal', () => {
     await clickPicture(page, 0.4, 0.4)
     await page.keyboard.press('z')
     await expect(page.locator('img.zoom-img')).toBeVisible()
-    await expect(layer(page)).toHaveCount(0)
-    await expect(panel(page).getByText('Spots are edited with the whole picture in view')).toBeVisible()
+    await expect(layer(page)).toBeVisible() // the circles stay with the picture when zoomed in
+    await expect(panel(page).getByText(/^Zoomed in: click to remove/)).toBeVisible()
+  })
+
+  test('F07-Z1 zoomed in, a click removes the blemish under the pointer, at the right place of the picture, and stays zoomed in', async ({ page }) => {
+    await openRetouch(page)
+    await tool(page).click()
+    await page.keyboard.press('z')
+    await expect(page.locator('img.zoom-img')).toBeVisible()
+    const stage = (await page.locator('.stage').boundingBox())!
+    const at = { x: stage.x + stage.width * 0.3, y: stage.y + stage.height * 0.35 }
+    await page.mouse.click(at.x, at.y)
+    await expect(list(page).getByRole('listitem')).toHaveCount(1)
+    await expect(page.locator('img.zoom-img')).toBeVisible()
+    const centre = async () => {
+      const b = (await dot(page, /Spot 1: the spot to remove/).boundingBox())!
+      return { x: b.x + b.width / 2, y: b.y + b.height / 2 }
+    }
+    const c = await centre()
+    expect(Math.abs(c.x - at.x)).toBeLessThan(2)
+    expect(Math.abs(c.y - at.y)).toBeLessThan(2)
+    // back at Fit the spot sits on the same point of the picture: that is where the window was looking
+    const inPicture = await page.locator('img.zoom-img').evaluate((el: HTMLImageElement, p) => {
+      const r = el.getBoundingClientRect()
+      return { x: (Number(el.dataset.x) + p.x - r.left) / 4000, y: (Number(el.dataset.y) + p.y - r.top) / 2667 }
+    }, at)
+    await page.keyboard.press('z')
+    await expect(page.locator('img.zoom-img')).toHaveCount(0)
+    await expect(layer(page)).toBeVisible()
+    const b = await pictureBox(page)
+    const f = await centre()
+    expect(Math.abs((f.x - b.x) / b.width - inPicture.x)).toBeLessThan(0.005)
+    expect(Math.abs((f.y - b.y) / b.height - inPicture.y)).toBeLessThan(0.005)
+  })
+
+  test('F07-Z2 zoomed in with the tool on, a drag moves the picture and the circles with it, and adds no spot', async ({ page }) => {
+    await openRetouch(page)
+    await tool(page).click()
+    await page.keyboard.press('z')
+    await expect(page.locator('img.zoom-img')).toBeVisible()
+    const stage = (await page.locator('.stage').boundingBox())!
+    const [x, y] = [stage.x + stage.width / 2, stage.y + stage.height / 2]
+    await page.mouse.click(x, y)
+    const d = dot(page, /Spot 1: the spot to remove/)
+    const before = (await d.boundingBox())!
+    await page.mouse.move(x + 90, y + 90)
+    await page.mouse.down()
+    await page.mouse.move(x + 30, y + 50, { steps: 6 })
+    await page.mouse.up()
+    const after = (await d.boundingBox())!
+    expect(Math.abs(after.x - before.x + 60)).toBeLessThan(8)
+    expect(Math.abs(after.y - before.y + 40)).toBeLessThan(8)
+    await expect(list(page).getByRole('listitem')).toHaveCount(1)
+  })
+
+  test('F07-Z4 [ and ] change the size of the circle for the next spot, down to half a percent', async ({ page }) => {
+    await openRetouch(page)
+    await tool(page).click()
+    const size = panel(page).getByRole('slider', { name: 'Size', exact: true })
+    await expect(size).toHaveValue('4')
+    await page.keyboard.press(']')
+    await expect(size).toHaveValue('5')
+    for (let i = 0; i < 12; i++) await page.keyboard.press('[')
+    await expect(size).toHaveValue('0.5')
+  })
+
+  test('F07-Z5 red eye and faces can be marked while zoomed in', async ({ page }) => {
+    await openRetouch(page)
+    const stage = (await page.locator('.stage').boundingBox())!
+    const at: [number, number] = [stage.x + stage.width * 0.4, stage.y + stage.height * 0.4]
+    await page.keyboard.press('z')
+    await expect(page.locator('img.zoom-img')).toBeVisible()
+    await page.getByRole('button', { name: 'Red eye tool' }).click()
+    await page.mouse.click(...at)
+    await expect(page.locator('svg[aria-label="Red-eye circles"] .mask-dot').first()).toBeVisible()
+    await page.getByRole('button', { name: 'Mark face' }).click()
+    await page.mouse.click(...at)
+    await expect(page.locator('svg[aria-label="Portrait regions"] .mask-dot').first()).toBeVisible()
+    await expect(page.locator('img.zoom-img')).toBeVisible()
+  })
+
+  test('F07-Z3 the picture on the stage is asked for the way it was preloaded, so it is not rendered a second time', async ({ page }) => {
+    await openRetouch(page)
+    await expect(page.locator('.stage img.dev-img')).toHaveAttribute('crossorigin', 'anonymous')
+    await page.keyboard.press('z')
+    await expect(page.locator('img.zoom-img')).toHaveAttribute('crossorigin', 'anonymous')
   })
 
   test('F07-FL1 Fill removes a bigger thing: the spot has no source circle, is named Fill, and is one history step', async ({ page }) => {

@@ -653,6 +653,8 @@ interface DevelopStore {
   autoWhiteBalance(): Promise<void>
   /** Go to 1:1 (or another level), centred on a point of the picture given as fractions (0 to 1). */
   zoomIn(fx?: number, fy?: number, level?: number): Promise<void>
+  /** Decode the full-size photo before it is asked for, so 100% opens at once. Once per photo; a failure is left for the real zoom to report. */
+  prepareZoom(): void
   /** One step through the zoom levels, in or out; out of the smallest goes back to Fit. The point under the pointer (its offset from the middle of the stage, in device pixels) stays put. */
   zoomStep(dir: 1 | -1, fx?: number, fy?: number, ox?: number, oy?: number): Promise<void>
   setZoomLevel(level: number, ox?: number, oy?: number): void
@@ -666,6 +668,8 @@ interface DevelopStore {
 }
 
 let opening = 0
+/** the photo whose full-size picture is being, or has been, decoded ahead of a zoom */
+let prepared: { id: number; done: Promise<void> } | null = null
 
 /** Ask the core for suggestions and apply the named sliders as one history step. */
 async function applyAuto(label: string, keys: (keyof AutoSettings)[]) {
@@ -800,7 +804,8 @@ export const useDevelop = create<DevelopStore>((set, get) => ({
   async open(id) {
     const token = ++opening
     // a new photo starts fitted, and the big picture of the old one is let go
-    if (get().zoom.on || get().zoom.loading) void api().zoomClose().catch(() => undefined)
+    if (get().zoom.on || get().zoom.loading || prepared) void api().zoomClose().catch(() => undefined)
+    prepared = null
     set((s) => ({ zoom: { ...NO_ZOOM, vw: s.zoom.vw, vh: s.zoom.vh } }))
     if (id === null) return set({ photoId: null, recipe: DEFAULT_RECIPE, saved: DEFAULT_RECIPE, history: [], loading: false, error: null, undoStack: [], redoStack: [] })
     set({ photoId: id, loading: true, error: null, showOriginal: false, panelsOff: [], hover: null, snapshots: [], selectedMask: null, showMask: false, selectedSpot: null, spotTool: false, selectedPart: null, picking: false, cropEdit: false, cropRequest: null, straightenTool: false, selectedRedEye: null, redEyeTool: false, portraitTool: false, selectedRegion: null, selectedFace: 0, allFaces: false, detecting: false, faceNote: null, undoStack: [], redoStack: [] })
@@ -1575,6 +1580,7 @@ export const useDevelop = create<DevelopStore>((set, get) => ({
     if (photoId === null || zoom.loading) return
     set({ zoom: { ...zoom, loading: true }, error: null })
     try {
+      if (prepared?.id === photoId) await prepared.done // already being decoded: wait for that instead of doing it twice
       const size = await api().zoomOpen(photoId, recipe)
       if (get().photoId !== photoId) return // moved on while the big picture was loading
       const [cx, cy] = clampCentre(fx * size.width, fy * size.height, size.width, size.height, get().zoom.vw / level, get().zoom.vh / level)
@@ -1582,6 +1588,13 @@ export const useDevelop = create<DevelopStore>((set, get) => ({
     } catch (e) {
       if (get().photoId === photoId) set((s) => ({ zoom: { ...s.zoom, loading: false }, error: (e as Error).message }))
     }
+  },
+
+  prepareZoom() {
+    const { photoId, recipe, zoom, loading } = get()
+    // AI denoise takes far longer than the decode, so it is only done when asked for
+    if (photoId === null || loading || zoom.on || zoom.loading || prepared || recipe.detail.aiDenoise > 0) return
+    prepared = { id: photoId, done: api().zoomOpen(photoId, recipe, true).then(() => undefined, () => undefined) }
   },
 
   zoomOut() {

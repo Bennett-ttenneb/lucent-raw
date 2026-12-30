@@ -862,8 +862,8 @@ function SplitView({ after, before, alt, at, setAt }: { after: string; before: s
   }
   return (
     <div className="cmp-split">
-      <img ref={img} className="loupe-img dev-img" src={after} alt={alt} draggable={false} />
-      <img className="loupe-img cmp-before" src={before} alt=", before" draggable={false} style={{ clipPath: `inset(0 ${100 - at}% 0 0)` }} />
+      <img ref={img} className="loupe-img dev-img" crossOrigin="anonymous" src={after} alt={alt} draggable={false} />
+      <img className="loupe-img cmp-before" crossOrigin="anonymous" src={before} alt=", before" draggable={false} style={{ clipPath: `inset(0 ${100 - at}% 0 0)` }} />
       <span className="badge-before cmp-b" aria-hidden>
         Before
       </span>
@@ -1020,6 +1020,14 @@ export function DevelopStage({ onImage }: { onImage: (img: HTMLImageElement | nu
     if (zoom.on && zoom.crop !== cropKey(recipe.crop, recipe.geometry)) useDevelop.getState().zoomOut()
   }, [zoom.on, zoom.crop, recipe.crop, recipe.geometry])
 
+  // after a pause on a photo its full-size picture is made ready, so 100% opens at once; any edit starts the pause again
+  const ready = !!shown
+  useEffect(() => {
+    if (!ready || zoom.on) return
+    const t = setTimeout(() => useDevelop.getState().prepareZoom(), 1200)
+    return () => clearTimeout(t)
+  }, [photoId, ready, recipe, zoom.on])
+
   if (!photo) {
     return (
       <div className="stage">
@@ -1048,6 +1056,14 @@ export function DevelopStage({ onImage }: { onImage: (img: HTMLImageElement | nu
   })()
   const relightOn = inRelight && recipe.relight.lights.length > 0
   const maskBox: Box | null = relightOn || cropEdit || selectedMask || selectedSpot || spotTool || selectedRedEye || redEyeTool || portraitTool || selectedRegion ? fitBox : null
+
+  // zoomed in, the whole picture's box reaches past the stage: the spot circles are placed on it and move with the pan
+  const zoomBox: Box | null = (() => {
+    if (!zoomed) return null
+    const k = zoom.level / dpr
+    return { left: (zoom.vw / 2 / dpr) - zoom.cx * k, top: (zoom.vh / 2 / dpr) - zoom.cy * k, w: zoom.width * k, h: zoom.height * k }
+  })()
+  const editBox = zoomBox ?? (zoom.on ? null : maskBox)
 
   const down = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || !shown || cropEdit) return
@@ -1110,6 +1126,7 @@ export function DevelopStage({ onImage }: { onImage: (img: HTMLImageElement | nu
     picture = (
       <img
         className="loupe-img dev-img zoom-img"
+        crossOrigin="anonymous" // as the preloader asks for it, so the loaded picture is reused; without it every picture is rendered twice
         src={shown.url}
         alt={alt}
         draggable={false}
@@ -1122,11 +1139,11 @@ export function DevelopStage({ onImage }: { onImage: (img: HTMLImageElement | nu
     picture = (
       <div className="cmp-side">
         <figure>
-          <img className="loupe-img" src={before.url} alt={`, before`} draggable={false} />
+          <img className="loupe-img" crossOrigin="anonymous" src={before.url} alt={`, before`} draggable={false} />
           <figcaption>Before</figcaption>
         </figure>
         <figure>
-          <img className="loupe-img dev-img" src={shown.url} alt={alt} draggable={false} />
+          <img className="loupe-img dev-img" crossOrigin="anonymous" src={shown.url} alt={alt} draggable={false} />
           <figcaption>After</figcaption>
         </figure>
       </div>
@@ -1138,7 +1155,7 @@ export function DevelopStage({ onImage }: { onImage: (img: HTMLImageElement | nu
   } else if (shown) {
     // while the full-size picture is made, the fitted one swells towards the spot, so the click answers at once
     const swell = zoom.loading ? { transform: 'scale(1.5)', transformOrigin: `${(zoomAim?.[0] ?? 0.5) * 100}% ${(zoomAim?.[1] ?? 0.5) * 100}%`, transition: 'transform 350ms ease-out' } : undefined
-    picture = <img className="loupe-img dev-img" src={shown.url} alt={alt} draggable={false} style={swell} />
+    picture = <img className="loupe-img dev-img" crossOrigin="anonymous" src={shown.url} alt={alt} draggable={false} style={swell} />
   } else {
     picture = <div className="empty" role="status">{loading ? 'Loading…' : failed ? 'This photo has no preview to edit yet.' : ''}</div>
   }
@@ -1162,11 +1179,11 @@ export function DevelopStage({ onImage }: { onImage: (img: HTMLImageElement | nu
         {clipping && fitBox && shown && !cropEdit && !zoom.on && !showOriginal && <ClippingOverlay box={fitBox} img={shown.img} />}
         {spotView && fitBox && shown && !cropEdit && !zoom.on && !showOriginal && <SpotMap box={fitBox} img={shown.img} />}
         {maskBox && cropEdit && shown && !zoom.on && <CropOverlay box={maskBox} size={{ w: shown.img.naturalWidth, h: shown.img.naturalHeight }} />}
-        {maskBox && relightOn && !cropEdit && !zoom.on && !showOriginal && <RelightOverlay box={maskBox} />}
-        {maskBox && !cropEdit && !zoom.on && !showOriginal && <MaskOverlay box={maskBox} />}
-        {maskBox && !cropEdit && !zoom.on && !showOriginal && <SpotOverlay box={maskBox} />}
-        {maskBox && !cropEdit && !zoom.on && !showOriginal && <RedEyeOverlay box={maskBox} />}
-        {maskBox && !cropEdit && !zoom.on && !showOriginal && <PortraitOverlay box={maskBox} />}
+        {editBox && relightOn && !cropEdit && !showOriginal && <RelightOverlay box={editBox} />}
+        {editBox && !cropEdit && !showOriginal && <MaskOverlay box={editBox} />}
+        {editBox && !cropEdit && !showOriginal && <SpotOverlay box={editBox} />}
+        {editBox && !cropEdit && !showOriginal && <RedEyeOverlay box={editBox} />}
+        {editBox && !cropEdit && !showOriginal && <PortraitOverlay box={editBox} />}
         {showOriginal && <span className="badge-before">Before</span>}
         {zoom.loading && (
           <span className="badge-before wait" role="status">

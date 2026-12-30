@@ -244,7 +244,7 @@ function SelectorPanel() {
         </p>
       )}
       {tool && <p className="hint">Click the middle of a face. Its eyes and mouth are placed for you; drag them into position afterwards.</p>}
-      {zoomed && <p className="hint">Faces are found and marked with the whole picture in view. Press Z to fit it.</p>}
+      {zoomed && <p className="hint">Zoomed in: turn the wheel to move around the picture.</p>}
       {faces.length > 0 && (
         <>
           {faces.length > 1 && (
