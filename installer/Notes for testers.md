@@ -38,7 +38,14 @@ Thank you for trying Lucent Raw. This is an early version (0.1). It is a RAW pho
 - **Windows.** Windows 10 or 11, 64-bit, with Microsoft's WebView2 (already on Windows 11 and on up-to-date Windows 10).
 - **Linux.** 64-bit, with WebKitGTK 4.1 (the builds are made on Ubuntu 22.04, so use that or newer). Print and display profiles do not work on Linux.
 
-## New in this build (Beta 29)
+## New in this build (Beta 30)
+
+- **Imports are ready sooner.** Making the preview of a photo takes about 0.7 s of one processor core instead of 1.2 s (18 megapixel Canon RAW files, on the test laptop).
+- **Sliders do less work at every step.** The gain is small: dragging with the whole picture in view is still not as smooth as it should be.
+- **Exports can be stopped,** from the export window or from the tray. The photo being written is finished, and you are told how many were left out.
+- **Show mask works while zoomed in,** so you can see exactly where a brush stroke lands.
+
+## Before that (Beta 29)
 
 - **Sliders follow your hand more closely while zoomed in:** only the part you can see is drawn while you drag.
 - **No faint ring after removing a speck.** A healing spot grows (to six times the size you chose at most) when the speck under it reaches further than the circle. Spots already on your photos do not change.

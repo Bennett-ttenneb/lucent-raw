@@ -21,6 +21,29 @@ test.describe('F32 background jobs', () => {
     await expect(tray).toHaveCount(0)
   })
 
+  test('JB3 a running export can be stopped, from the tray and from the window, and it says how many photos were left out', async ({ page }) => {
+    await open(page)
+    await page.evaluate(() => ((globalThis as { __exportSlow?: boolean }).__exportSlow = true))
+    const start = async (button: string) => {
+      await cells(page).first().click()
+      await page.keyboard.press('Control+a')
+      await page.getByRole('button', { name: 'Export…' }).click()
+      const dlg = page.getByRole('dialog', { name: 'Export photos' })
+      await dlg.getByRole('button', { name: 'Choose folder…' }).click()
+      await dlg.getByRole('button', { name: button, exact: true }).click()
+      return dlg
+    }
+    await start('Export in the background')
+    const tray = page.getByRole('complementary', { name: 'Background jobs' })
+    await tray.getByRole('button', { name: /^Stop: Export/ }).click()
+    await expect(tray.getByText(/^Wrote \d+ files?, stopped before the other \d+$/)).toBeVisible()
+    await tray.getByRole('button', { name: /Dismiss/ }).click()
+    const dlg = await start('Export')
+    await dlg.getByRole('button', { name: 'Stop', exact: true }).click()
+    await expect(dlg.getByText(/Stopped: \d+ photos not exported\./)).toBeVisible()
+    await expect(dlg.getByRole('button', { name: 'Done' })).toBeVisible()
+  })
+
   test('JB2 a second export waits its turn and both finish', async ({ page }) => {
     await open(page)
     for (let i = 0; i < 2; i++) {

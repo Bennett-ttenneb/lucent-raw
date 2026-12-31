@@ -37,8 +37,14 @@ export function parseNum(text: string): number | null {
   return Number.isFinite(n) ? n : null
 }
 
-export const num = (n: number, digits = 0) =>
-  n.toLocaleString(locale(), { minimumFractionDigits: digits, maximumFractionDigits: digits })
+// making a formatter is slow, and every slider shows a number at every step of a drag: one is kept per format
+const formats = new Map<string, Intl.NumberFormat>()
+export const num = (n: number, digits = 0) => {
+  const key = `${locale()}|${digits}`
+  let f = formats.get(key)
+  if (!f) formats.set(key, (f = new Intl.NumberFormat(locale(), { minimumFractionDigits: digits, maximumFractionDigits: digits })))
+  return f.format(n)
+}
 
 export function shutter(s: number | null): string {
   if (s === null || s <= 0) return ''

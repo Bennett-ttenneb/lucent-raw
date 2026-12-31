@@ -153,6 +153,70 @@ fn fit(img: &DynamicImage, edge: u32, filter: FilterType) -> DynamicImage {
     }
 }
 
+/// `fit` with the Catmull-Rom filter, for 8 bit colour pictures made much smaller: the same result as the general resize to within
+/// a level, in a fraction of the time, because whole rows are added up at once. Anything else goes the general way.
+fn fit_quick(img: &DynamicImage, edge: u32) -> DynamicImage {
+    let (sw, sh) = (img.width(), img.height());
+    let DynamicImage::ImageRgb8(src) = img else { return fit(img, edge, FilterType::CatmullRom) };
+    if sw.max(sh) <= edge {
+        return img.clone();
+    }
+    let k = edge as f64 / sw.max(sh) as f64;
+    let (w, h) = (((sw as f64 * k).round() as u32).max(1), ((sh as f64 * k).round() as u32).max(1));
+    // for each new row or column: the first old one it is made from, and how much each counts
+    let weights = |from: u32, to: u32| -> Vec<(usize, Vec<f32>)> {
+        let ratio = from as f32 / to as f32;
+        let scale = ratio.max(1.0);
+        (0..to)
+            .map(|o| {
+                let centre = (o as f32 + 0.5) * ratio;
+                let left = ((centre - 2.0 * scale).floor() as i64).clamp(0, from as i64 - 1) as usize;
+                let right = ((centre + 2.0 * scale).ceil() as i64).clamp(left as i64 + 1, from as i64) as usize;
+                let mut ws: Vec<f32> = (left..right)
+                    .map(|i| {
+                        let x = ((i as f32 - (centre - 0.5)) / scale).abs();
+                        if x < 1.0 {
+                            1.5 * x * x * x - 2.5 * x * x + 1.0
+                        } else if x < 2.0 {
+                            -0.5 * x * x * x + 2.5 * x * x - 4.0 * x + 2.0
+                        } else {
+                            0.0
+                        }
+                    })
+                    .collect();
+                let sum: f32 = ws.iter().sum();
+                ws.iter_mut().for_each(|v| *v /= sum);
+                (left, ws)
+            })
+            .collect()
+    };
+    let (rows, cols) = (weights(sh, h), weights(sw, w));
+    let line = sw as usize * 3;
+    let mut sums = vec![0f32; line];
+    let mut out = vec![0u8; w as usize * h as usize * 3];
+    for ((top, ws), out_row) in rows.iter().zip(out.chunks_exact_mut(w as usize * 3)) {
+        sums.fill(0.0);
+        for (i, wt) in ws.iter().enumerate() {
+            let row = &src.as_raw()[(top + i) * line..][..line];
+            for (s, v) in sums.iter_mut().zip(row) {
+                *s += *v as f32 * wt;
+            }
+        }
+        for ((left, ws), px) in cols.iter().zip(out_row.chunks_exact_mut(3)) {
+            let mut acc = [0f32; 3];
+            for (wt, p) in ws.iter().zip(sums[left * 3..].chunks_exact(3)) {
+                acc[0] += p[0] * wt;
+                acc[1] += p[1] * wt;
+                acc[2] += p[2] * wt;
+            }
+            for c in 0..3 {
+                px[c] = (acc[c] + 0.5).clamp(0.0, 255.0) as u8;
+            }
+        }
+    }
+    DynamicImage::ImageRgb8(image::RgbImage::from_raw(w, h, out).expect("the size of the buffer"))
+}
+
 /// Write a file under a temporary name and move it into place when whole, so nothing reading `out` (a cull scan while
 /// previews are still being built) ever sees half a picture.
 fn write_whole(out: &Path, write: impl FnOnce(File) -> Result<(), String>) -> Result<(), String> {
@@ -353,7 +417,7 @@ pub fn decode_any_while(src: &Path, for_preview: bool, wanted: &dyn Fn() -> bool
 /// Build the thumb and standard previews. Returns an error string for unsupported or corrupt files.
 pub fn build_previews(src: &Path, previews_dir: &Path, id: i64) -> Result<(), String> {
     let img = decode_any(src, true)?;
-    let std_img = fit(&img, STANDARD_EDGE, FilterType::CatmullRom);
+    let std_img = fit_quick(&img, STANDARD_EDGE);
     save_jpeg(&std_img, &preview_path(previews_dir, id, "standard"), 88)?;
     let th = fit(&std_img, THUMB_EDGE, FilterType::Triangle);
     save_jpeg(&th, &preview_path(previews_dir, id, "thumb"), 80)
@@ -615,6 +679,18 @@ mod colour_tests {
 
     /// Not run by default. `PENUMBRA_RAW_DIR=<folder> cargo test --release --lib raw_files_in_a_folder -- --ignored --nocapture`
     /// tries every file in a folder (and the folders in it) and says, for each, whether it can be read, how big it is, and how long it took.
+    #[test]
+    fn the_quick_resize_gives_the_same_picture_as_the_general_one() {
+        for (w, h) in [(700u32, 467u32), (301, 640), (900, 7)] {
+            let img = DynamicImage::ImageRgb8(image::RgbImage::from_fn(w, h, |x, y| image::Rgb([((x * 7 + y * 3) % 256) as u8, ((x / 9 + y / 5) % 2 * 255) as u8, (y * 255 / h) as u8])));
+            let (a, b) = (fit(&img, 256, FilterType::CatmullRom).to_rgb8(), fit_quick(&img, 256).to_rgb8());
+            assert_eq!(a.dimensions(), b.dimensions());
+            assert!(a.iter().zip(b.iter()).all(|(x, y)| x.abs_diff(*y) <= 1), "{w}x{h}");
+        }
+        let small = DynamicImage::ImageRgb8(image::RgbImage::new(50, 40));
+        assert_eq!(fit_quick(&small, 256).width(), 50);
+    }
+
     #[test]
     #[ignore]
     fn raw_files_in_a_folder_are_read_or_say_why_not() {

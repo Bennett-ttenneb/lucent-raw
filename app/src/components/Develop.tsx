@@ -79,7 +79,7 @@ function useRendered(photoId: number | null, recipe: Recipe, saved: Recipe, show
   // the frame tool shows the whole picture to frame, so the crop (and what is placed on the cropped picture) is left out
   const base = showOriginal ? (zoom.on ? { ...DEFAULT_RECIPE, crop: recipe.crop } : DEFAULT_RECIPE) : framing ? { ...recipe, crop: DEFAULT_RECIPE.crop, masks: [], spots: [], redEyes: [], portraits: [] } : previewing ? hover : recipe
   const url =
-    photoId === null ? null : win ? api().regionUrl(photoId, base, win.x, win.y, win.w, win.h, version, zoom.level < 1 ? zoom.level : 1) : api().renderUrl(photoId, base, version, painting ? PAINT_EDGE : dragging ? (lensIsDefault(base) && transformIsDefault(base) && !anyPortraitActive(base.portraits) ? (base.texture !== 0 || base.clarity !== 0 || base.dehaze !== 0 ? PRESENCE_EDGE : DRAG_EDGE) : GEOMETRY_EDGE) : 0, previewing || showOriginal ? undefined : overlayId, showOriginal ? undefined : proof)
+    photoId === null ? null : win ? api().regionUrl(photoId, base, win.x, win.y, win.w, win.h, version, zoom.level < 1 ? zoom.level : 1, previewing || showOriginal ? undefined : overlayId) : api().renderUrl(photoId, base, version, painting ? PAINT_EDGE : dragging ? (lensIsDefault(base) && transformIsDefault(base) && !anyPortraitActive(base.portraits) ? (base.texture !== 0 || base.clarity !== 0 || base.dehaze !== 0 ? PRESENCE_EDGE : DRAG_EDGE) : GEOMETRY_EDGE) : 0, previewing || showOriginal ? undefined : overlayId, showOriginal ? undefined : proof)
 
   useEffect(() => {
     const st = loop.current

@@ -1002,6 +1002,12 @@ test.describe('F06 masks', () => {
     await expect(page.locator('img.zoom-img')).toBeVisible()
     await expect(layer(page)).toBeVisible()
     await expect(panel(page).getByText(/^Zoomed in: turn the wheel/)).toBeVisible()
+    // the red tint shows zoomed in as well
+    const tint = panel(page).getByRole('button', { name: 'Show mask', exact: true })
+    if ((await tint.getAttribute('aria-pressed')) !== 'true') await tint.click()
+    await expect(page.locator('img.zoom-img')).toHaveAttribute('src', /data-overlay/)
+    await tint.click()
+    await expect(page.locator('img.zoom-img')).not.toHaveAttribute('src', /data-overlay/)
     await add(page, '+ Brush')
     const stage = (await page.locator('.stage').boundingBox())!
     const [x, y] = [stage.x + stage.width * 0.4, stage.y + stage.height * 0.4]

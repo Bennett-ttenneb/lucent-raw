@@ -49,6 +49,7 @@ export function ExportDialog() {
   const [userPresets, setUserPresets] = useState<ExportPreset[]>(loadUserPresets)
   const [presetName, setPresetName] = useState('')
   const [busy, setBusy] = useState(false)
+  const [stopping, setStopping] = useState(false)
   const [progress, setProgress] = useState<Progress>({ done: 0, total: 0 })
   const [result, setResult] = useState<ExportResult | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -169,6 +170,7 @@ export function ExportDialog() {
   const run = async () => {
     if (!dest) return
     setBusy(true)
+    setStopping(false)
     setError(null)
     try {
       const r = await api().exportRun(ids, dest, settings, folder.on ? folder.name.trim() : null)
@@ -680,10 +682,7 @@ export function ExportDialog() {
           {busy && <ProgressBar done={progress.done} total={progress.total} label="Export progress" />}
           {busy && settings.enlarge === 'ai' && tiles && tiles.done < tiles.total && (
             <p className="hint" role="status">
-              Enlarging with AI: part {tiles.done} of {tiles.total} of this photo.{' '}
-              <button type="button" className="btn sm" onClick={() => void api().enlargeCancel()}>
-                Cancel
-              </button>
+              Enlarging with AI: part {tiles.done} of {tiles.total} of this photo.
             </p>
           )}
           {error && (
@@ -696,6 +695,7 @@ export function ExportDialog() {
               <p>
                 Wrote {plural(result.written, 'file')}
                 {folder.on ? <> to <span className="path" title={result.folder}>{result.folder}</span></> : null}.
+                {result.stopped > 0 && <> Stopped: {plural(result.stopped, 'photo')} not exported.</>}
               </p>
               {result.written > 0 && (
                 <div className="row">
@@ -737,9 +737,22 @@ export function ExportDialog() {
         </figure>
       </div>
       <div className="dialog-foot">
-        <button className="btn" onClick={close} disabled={busy}>
-          {result ? 'Done' : 'Cancel'}
-        </button>
+        {busy ? (
+          <button
+            className="btn"
+            disabled={stopping}
+            onClick={() => {
+              setStopping(true)
+              void api().enlargeCancel()
+            }}
+          >
+            {stopping ? 'Stopping after this photo…' : 'Stop'}
+          </button>
+        ) : (
+          <button className="btn" onClick={close}>
+            {result ? 'Done' : 'Cancel'}
+          </button>
+        )}
         {!result && (
           <button className="btn" onClick={inBackground} disabled={busy || !dest || !ids.length || !edgeOk || !!problem || !!folderBad} title="Closes this window and exports while you keep working">
             Export in the background

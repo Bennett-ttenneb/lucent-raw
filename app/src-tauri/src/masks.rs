@@ -652,6 +652,16 @@ mod tests {
     const BRIGHTER: LocalAdjust = LocalAdjust { exposure: 1.0, contrast: 0.0, highlights: 0.0, shadows: 0.0, saturation: 0.0, temperature: 0.0, sharpness: 0.0, noise: 0.0, blur: 0.0, blur_shape: 0.0, blur_glow: 0.0 };
 
     #[test]
+    fn the_red_wash_on_a_window_is_the_same_part_of_the_wash_on_the_whole() {
+        let img = RgbImage::from_fn(120, 80, |x, y| Rgb([x as u8, y as u8, 90]));
+        let m = mask(linear(0.2, 0.3, 0.8, 0.6, 1.0), BRIGHTER);
+        let whole = apply_overlay(&img, &m, 0, 0, 120, 80);
+        let part = image::imageops::crop_imm(&img, 30, 20, 50, 40).to_image();
+        let part = apply_overlay(&part, &m, 30, 20, 120, 80);
+        assert_eq!(part, image::imageops::crop_imm(&whole, 30, 20, 50, 40).to_image());
+    }
+
+    #[test]
     fn a_linear_gradient_is_full_at_the_start_and_gone_at_the_end() {
         let m = mask(linear(0.2, 0.5, 0.8, 0.5, 1.0), LocalAdjust::default());
         let w = mask_weights(&m, 0, 0, 100, 40, 100, 40);

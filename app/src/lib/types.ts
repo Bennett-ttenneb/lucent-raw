@@ -438,6 +438,8 @@ export interface ExportResult {
   folder: string
   /** the files that were written */
   files: string[]
+  /** photos left out because the export was stopped */
+  stopped: number
 }
 
 export interface Progress {
@@ -1073,6 +1075,7 @@ export interface Api {
   /** The looks taken in so far. */
   lookList(): Promise<DcpItem[]>
   /** Stop the AI enlarging an export is doing; the rest of that export is not made. */
+  /** Stop the export or the enlarging that is running; an export finishes the photo it is on. */
   enlargeCancel(): Promise<void>
   /** The lens profile for a photo, from the camera and lens names in its file (null when there is no close match). */
   lensProfileFind(id: number): Promise<LensProfile | null>
@@ -1248,7 +1251,7 @@ export interface Api {
   zoomClose(): Promise<void>
   /** A window (x, y, w, h in full-size pixels) of the full-size picture with the recipe applied. */
   /** A window of the full-size picture, in its pixels. Under 100% (scale below 1) it is drawn from a copy made that much smaller, so it costs no more than the 100% view. */
-  regionUrl(id: number, recipe: Recipe, x: number, y: number, w: number, h: number, version: number, scale?: number): string
+  regionUrl(id: number, recipe: Recipe, x: number, y: number, w: number, h: number, version: number, scale?: number, overlay?: string): string
   on<T>(event: 'import:progress' | 'preview:ready' | 'preview:edited' | 'preview:progress' | 'export:progress' | 'enlarge:progress' | 'cull:progress' | 'book:progress' | 'missing:progress' | 'xmp:progress' | 'smart:progress' | 'merge:progress' | 'watch:imported' | 'watch:newest' | 'second:show' | 'second:closed' | 'catalog:changed', cb: (p: T) => void): Promise<() => void>
 }
 

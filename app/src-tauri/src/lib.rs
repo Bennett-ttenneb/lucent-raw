@@ -249,6 +249,8 @@ struct ExportResult {
     folder: String,
     /// the files that were written
     files: Vec<String>,
+    /// photos left out because the export was stopped
+    stopped: usize,
 }
 
 // ---- books ------------------------------------------------------------------------
@@ -2131,12 +2133,12 @@ async fn export_run(
         };
         let dir = st.previews.lock().map_err(|_| "busy".to_string())?.clone();
         let total = paths.len();
-        let mut res = ExportResult { written: 0, failed: vec![], folder: dest.to_string_lossy().into_owned(), files: vec![] };
+        let mut res = ExportResult { written: 0, failed: vec![], folder: dest.to_string_lossy().into_owned(), files: vec![], stopped: 0 };
         upscale::cancel(false);
         for (i, (id, p, recipe)) in paths.iter().enumerate() {
             if upscale::cancelled() {
-                res.failed.push(format!("{}: not exported, the export was cancelled.", p.file_name().and_then(|n| n.to_str()).unwrap_or("?")));
-                continue;
+                res.stopped = total - i;
+                break;
             }
             let _ = app.emit("export:progress", Progress { done: i, total });
             let tiles = |done: usize, total: usize| {
@@ -2154,6 +2156,10 @@ async fn export_run(
                     }
                     res.written += 1;
                     res.files.push(done.to_string_lossy().into_owned());
+                }
+                Err(e) if e == upscale::CANCELLED => {
+                    res.stopped = total - i;
+                    break;
                 }
                 Err(e) => res.failed.push(format!("{}: {e}", p.file_name().and_then(|n| n.to_str()).unwrap_or("?"))),
             }
@@ -3519,7 +3525,11 @@ fn serve_render(state: &AppState, id: i64, query: Option<&str>) -> tauri::http::
         };
         let started = std::time::Instant::now();
         let at = |key: &str| (num(key) as f32 * k).round() as u32;
-        let out = develop::render_region(&cropped, &recipe, at("x="), at("y="), at("w=").max(1), at("h=").max(1));
+        let mut out = develop::render_region(&cropped, &recipe, at("x="), at("y="), at("w=").max(1), at("h=").max(1));
+        if let Some(m) = shown_mask(param("overlay="), &recipe) {
+            let (fw, fh) = cropped.dimensions();
+            out = masks::apply_overlay(&out, &m, at("x=").min(fw - out.width()), at("y=").min(fh - out.height()), fw, fh);
+        }
         return bmp_response(out, started, &format!("region {id}"));
     }
     let proxy = {
@@ -3563,12 +3573,16 @@ fn serve_render(state: &AppState, id: i64, query: Option<&str>) -> tauri::http::
         }
     }
     // "show mask": a red wash over where one mask applies
-    if let Some(mask_id) = param("overlay=") {
-        if let Some(m) = recipe.sanitized().masks.iter().find(|m| m.id == mask_id) {
-            out = masks::apply_overlay(&out, m, 0, 0, out.width(), out.height());
-        }
+    if let Some(m) = shown_mask(param("overlay="), &recipe) {
+        out = masks::apply_overlay(&out, &m, 0, 0, out.width(), out.height());
     }
     bmp_response(out, started, &format!("render {id} edge={edge}"))
+}
+
+/// The mask to tint on the picture, when one was asked for.
+fn shown_mask(id: Option<String>, recipe: &Recipe) -> Option<masks::Mask> {
+    let id = id?;
+    recipe.sanitized().masks.into_iter().find(|m| m.id == id)
 }
 
 fn bmp_response(out: image::RgbImage, started: std::time::Instant, label: &str) -> tauri::http::Response<Vec<u8>> {

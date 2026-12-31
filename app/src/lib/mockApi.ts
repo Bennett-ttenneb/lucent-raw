@@ -73,6 +73,7 @@ function demoList(source: string): ImportItem[] {
 
 export function createMockApi(seedCount = 96, opts: MockOptions = {}): Api {
   const listeners = new Map<string, Set<Listener>>()
+  let exportStopped = false
   const emit = (e: string, p: unknown) => listeners.get(e)?.forEach((l) => (l as (x: unknown) => void)(p))
   ;(window as unknown as { __emit?: unknown }).__emit = emit // the browser tests send the events the core would
   const folders = ['2026-10-03', '2026-10-04', 'Studio']
@@ -439,7 +440,9 @@ export function createMockApi(seedCount = 96, opts: MockOptions = {}): Api {
     updateProgress: async () => [120_000_000, 342_000_000],
     dcpList: async () => ({ mine: MOCK_DCPS, others: 1200 }),
     dcpSearch: async (q) => MOCK_DCPS.filter((d) => q.toLowerCase().split(/\s+/).every((w) => d.label.toLowerCase().includes(w))),
-    enlargeCancel: async () => undefined,
+    enlargeCancel: async () => {
+      exportStopped = true
+    },
     lookChoose: async () => ({ id: 'lut:Warm film', label: 'Warm film' }),
     lookList: async () => [{ id: 'lut:Warm film', label: 'Warm film' }],
     dcpChoose: async () => ({ id: 'dcp:My own profile', label: 'My own profile' }),
@@ -1021,9 +1024,14 @@ export function createMockApi(seedCount = 96, opts: MockOptions = {}): Api {
       // what the page asked for, so the browser tests can check it was sent
       const log = ((globalThis as { __exports?: unknown[] }).__exports ??= [])
       log.push({ ids, destination, settings, newFolder: newFolder ?? null })
-      for (let i = 0; i <= ids.length; i++) emit('export:progress', { done: i, total: ids.length })
+      exportStopped = false
+      let written = 0
+      for (let i = 0; i <= ids.length && !exportStopped; i++) {
+        emit('export:progress', { done: (written = i), total: ids.length })
+        if ((globalThis as { __exportSlow?: boolean }).__exportSlow) await new Promise((r) => setTimeout(r, 150)) // so a test can stop it
+      }
       const folder = newFolder?.trim() ? `${destination}/${newFolder.trim()}` : destination
-      return { written: ids.length, failed: [], folder, files: ids.map((id) => `${folder}/IMG_${1000 + id}.jpg`) }
+      return { written, failed: [], stopped: ids.length - written, folder, files: ids.slice(0, written).map((id) => `${folder}/IMG_${1000 + id}.jpg`) }
     },
     photoIds: async (q) => run({ ...q, offset: 0, limit: Number.MAX_SAFE_INTEGER }).rows.map((r) => r.id),
     photoVirtualCopy: async (ids) => {
@@ -1275,9 +1283,9 @@ export function createMockApi(seedCount = 96, opts: MockOptions = {}): Api {
     },
     zoomClose: async () => undefined,
     // A checkerboard that moves with x and y, so panning is visible in the browser build.
-    regionUrl: (id, r, x, y, w, h) => {
+    regionUrl: (id, r, x, y, w, h, _version, _scale, overlay) => {
       const hue = (id * 47) % 360
-      const svgText = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" data-exposure="${r.exposure}"><defs><pattern id="p" width="200" height="200" patternUnits="userSpaceOnUse" patternTransform="translate(${-x} ${-y})"><rect width="100" height="100" fill="hsl(${hue},40%,40%)"/><rect x="100" y="100" width="100" height="100" fill="hsl(${hue},40%,40%)"/><rect x="100" width="100" height="100" fill="hsl(${hue},50%,70%)"/><rect y="100" width="100" height="100" fill="hsl(${hue},50%,70%)"/></pattern></defs><rect width="100%" height="100%" fill="url(#p)"/></svg>`
+      const svgText = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" data-exposure="${r.exposure}"${overlay ? ` data-overlay="${overlay}"` : ''}><defs><pattern id="p" width="200" height="200" patternUnits="userSpaceOnUse" patternTransform="translate(${-x} ${-y})"><rect width="100" height="100" fill="hsl(${hue},40%,40%)"/><rect x="100" y="100" width="100" height="100" fill="hsl(${hue},40%,40%)"/><rect x="100" width="100" height="100" fill="hsl(${hue},50%,70%)"/><rect y="100" width="100" height="100" fill="hsl(${hue},50%,70%)"/></pattern></defs><rect width="100%" height="100%" fill="url(#p)"/></svg>`
       return 'data:image/svg+xml;utf8,' + encodeURIComponent(svgText)
     },
     previewUrl: (id, level, version) => svg(id, level === 'thumb' ? 360 : 1600, level === 'thumb' ? 240 : 1067) + encodeURIComponent(`<!--${version}-->`),

@@ -18,15 +18,17 @@ export interface Job {
   result?: ExportResult
   note?: string
   error?: string
+  /** asks the running work to end early; without it a running job cannot be stopped */
+  stop?: () => void
   work: () => Promise<JobDone>
 }
 
 interface Jobs {
   jobs: Job[]
   /** Run `work` in the background, one job at a time. `total` is how many steps its progress events count. */
-  queue: (title: string, total: number, work: () => Promise<JobDone>) => void
+  queue: (title: string, total: number, work: () => Promise<JobDone>, stop?: () => void) => void
   queueExport: (ids: number[], dest: string, settings: ExportSettings, newFolder: string | null) => void
-  /** a waiting job leaves the queue; a finished one leaves the list. A running one cannot be stopped. */
+  /** a waiting job leaves the queue; a finished one leaves the list */
   remove: (id: number) => void
 }
 
@@ -60,7 +62,7 @@ export const useJobs = create<Jobs>((set, get) => {
   }
   return {
     jobs: [],
-    queue: (title, total, work) => {
+    queue: (title, total, work, stop) => {
       if (!listening) {
         listening = true
         const onProgress = (p: Progress) => {
@@ -71,7 +73,7 @@ export const useJobs = create<Jobs>((set, get) => {
         void api().on<Progress>('merge:progress', onProgress)
       }
       const id = next++
-      set((s) => ({ jobs: [...s.jobs, { id, title, state: 'waiting', done: 0, total, work }] }))
+      set((s) => ({ jobs: [...s.jobs, { id, title, state: 'waiting', done: 0, total, work, stop }] }))
       void pump()
     },
     queueExport: (ids, dest, settings, newFolder) => {
@@ -79,7 +81,7 @@ export const useJobs = create<Jobs>((set, get) => {
         const result = await api().exportRun(ids, dest, settings, newFolder)
         afterExport(result, () => undefined)
         return { result }
-      })
+      }, () => void api().enlargeCancel())
     },
     remove: (id) => set((s) => ({ jobs: s.jobs.filter((j) => j.id !== id || j.state === 'running') })),
   }

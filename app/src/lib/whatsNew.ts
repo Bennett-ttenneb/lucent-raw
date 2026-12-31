@@ -6,6 +6,14 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '0.1.0-beta30',
+    items: [
+      'Previews of new photos are made faster, so an import is ready sooner, and sliders do less work at every step.',
+      'A running export can be stopped, from its window or from the tray. It finishes the photo it is on.',
+      'Show mask tints the mask red while zoomed in too.',
+    ],
+  },
+  {
     version: '0.1.0-beta29',
     items: [
       'Sliders follow your hand more closely while zoomed in.',
