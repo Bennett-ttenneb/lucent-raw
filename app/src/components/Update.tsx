@@ -101,6 +101,7 @@ export function DonateButton({ small = false }: { small?: boolean }) {
   const cls = `btn ${small ? 'sm ' : ''}donate`
   return (
     <>
+      <p className="hint">If it is useful to you, you can help the developer keep making it.</p>
       {url && (
         <button type="button" className={cls} onClick={() => void api().donateOpen()} title="Opens the donation page in your web browser. Nothing is sent from the program.">
           <DonateIcon d="M4 9h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V9zM16 10h2a2.5 2.5 0 0 1 0 5h-2M8 3v3M12 3v3" />
@@ -193,6 +194,20 @@ export function UpdateChip() {
 export function UpdateSection() {
   const { latest, note, checking } = useUpdate()
   const on = usePrefs((s) => s.checkUpdates)
+  const [store, setStore] = useState(false)
+  useEffect(() => {
+    api()
+      .storeCopy()
+      .then(setStore)
+      .catch(() => undefined)
+  }, [])
+  if (store)
+    return (
+      <fieldset className="export-group">
+        <legend>Updates</legend>
+        <p>The Microsoft Store keeps this copy up to date.</p>
+      </fieldset>
+    )
   return (
     <fieldset className="export-group">
       <legend>Updates</legend>

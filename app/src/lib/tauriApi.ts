@@ -93,6 +93,7 @@ export const tauriApi: Api = {
   catalogLastBackup: () => call('catalog_last_backup'),
   licenceStatus: () => call('licence_status'),
   appVersion: () => call('app_version'),
+  storeCopy: () => call('store_copy'),
   updateCheck: () => call('update_check'),
   updateOpen: (version) => call('update_open', { version }),
   updateInstall: (version) => call('update_install', { version }),

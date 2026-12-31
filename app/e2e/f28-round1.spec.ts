@@ -120,7 +120,7 @@ test.describe('F28 updates are never forced', () => {
     await open(page)
     await page.getByRole('button', { name: 'Preferences' }).click()
     const d = page.getByRole('dialog', { name: 'Preferences' })
-    await expect(d.getByText('This program never updates itself, never asks for a new purchase to keep working, and never stops you opening your photos.')).toBeVisible()
+    await expect(d.getByText('This program never asks for a new purchase to keep working and never stops you opening your photos.')).toBeVisible()
     await expect(d.getByText(/A licence key for version 1 works in every 1\.x version\./)).toBeVisible()
     await expect(d.getByText(/a copy of your catalog is made first/)).toBeVisible()
   })

@@ -112,11 +112,19 @@ test.describe('F18 preferences', () => {
     // none by default
     const dlg = await openPrefs(page)
     await expect(page.getByRole('button', { name: /Buy the developer a coffee/ })).toHaveCount(0)
+    // a free copy with no payment page (the Microsoft Store one) does not ask for help either
+    const store = await openPrefs(page, '?licence=free&store=1')
+    await expect(store.getByText('Lucent Raw is free to use, and nothing is locked. No licence key is needed.')).toBeVisible()
+    await expect(store.getByText(/help the developer/)).toHaveCount(0)
+    // and the Store does its updating
+    await expect(store.getByText('The Microsoft Store keeps this copy up to date.')).toBeVisible()
+    await expect(store.getByRole('button', { name: 'Check now' })).toHaveCount(0)
     // a free program says so and asks for nothing: no key box
     const free = await openPrefs(page, '?licence=free&donate=1')
     await expect(free.getByText('Lucent Raw is free to use, and nothing is locked. No licence key is needed.')).toBeVisible()
     await expect(free.getByRole('textbox', { name: 'Licence key' })).toHaveCount(0)
     await expect(free.getByRole('button', { name: /Buy the developer a coffee/ })).toBeVisible()
+    await expect(free.getByText(/help the developer/)).toBeVisible()
     await expect(page.getByRole('button', { name: /Buy the developer a coffee/ })).toHaveCount(1) // Preferences only: the title bar stays uncluttered
     expect(dlg).toBeTruthy()
   })

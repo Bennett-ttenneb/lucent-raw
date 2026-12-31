@@ -68,7 +68,6 @@ export function LicenceSection({ open }: { open: boolean }) {
       {status?.state === 'free' && (
         <>
           <p role="status">Lucent Raw is free to use, and nothing is locked. No licence key is needed.</p>
-          <p className="hint">If it is useful to you, you can help the developer keep making it.</p>
           <DonateButton />
         </>
       )}

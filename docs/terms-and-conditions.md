@@ -1,8 +1,8 @@
 # Lucent Raw: Terms and Conditions
 
-Effective 12 November 2026. Applies to Lucent Raw version 0.1.0 and later.
+Effective 31 December 2026. Applies to Lucent Raw version 0.1.0 and later.
 
-**In short:** Lucent Raw is free to use, with nothing locked and no licence key. If you like it, you can buy the developer a coffee with the donate button, but you never have to. Your photos stay yours. The program is provided as it is, and you are responsible for keeping backups of your photos and catalog.
+**In short:** Lucent Raw is free to use, with nothing locked and no licence key. If you like it, you can make a donation to the developer, but you never have to. Your photos stay yours. The program is provided as it is, and you are responsible for keeping backups of your photos and catalog.
 
 ## 1. Who these terms are between
 
@@ -17,6 +17,8 @@ These terms are an agreement between you and the maker of Lucent Raw ("we", "us"
 
 - You may install the program on the computers you yourself use, and use it for your own photographs, personal or paid.
 - The program is licensed to you, not sold: we keep the rights in the program itself, its name and its logo. You may not sell it, rebrand it or pass it off as your own.
+
+- If you got Lucent Raw from the Microsoft Store, Microsoft's own terms for the Store also apply to how you get, install and update it there.
 
 ## 4. What you may not do
 
@@ -42,14 +44,20 @@ If you switch on the AI connection, an assistant on your own computer can read y
 
 ## 8. Donations
 
-- There is no price. The "Buy the developer a coffee" button opens a PayPal page in your web browser, where you can give any amount you choose, once. It is a gift to the developer: it buys nothing, gives no extra rights or features, and creates no duty to support or update the program.
-- The payment is made to PayPal, under PayPal's own terms and privacy statement. The program itself sends nothing to anyone when you press the button.
-- Because a donation is a gift and not a purchase, it is not refundable by us. If you gave by mistake, write to us at the address below and we will try to help.
+- There is no price. In the version from our website or GitHub, the "Buy the developer a coffee" button opens a PayPal page in your web browser, and the "Pay by card" button opens a payment page of ours that uses PayFast. A donation is a gift to the developer: it buys nothing, gives no extra rights or features, and creates no duty to support or update the program.
+- The payment is handled by PayPal or PayFast, under that company's own terms and privacy statement. The program itself sends nothing to anyone when you press a button.
+- The version from the Microsoft Store has no donation buttons.
+- Because a donation is a gift and not a purchase, it is not refundable by us. If you gave by mistake, write to us at the address in section 15 and we will try to help.
 - Nothing in these terms takes away rights that the law gives you as a consumer and that cannot be signed away, such as those under the Consumer Protection Act and the Electronic Communications and Transactions Act in South Africa, or the consumer laws of your own country.
 
 ## 9. Updates and support
 
-The program never updates itself. It can look on GitHub for a newer version when it starts (you can switch this off in Preferences) and tell you when there is one; you choose whether to install it, and the earlier version stays installable. We try to help with problems you report by email, but we do not promise a response time, that every fault will be fixed, or that the program will be developed for any length of time.
+How updates work depends on where you got the program:
+
+- **From our website or GitHub:** the program can look on GitHub for a newer version when it starts (you can switch this off in Preferences) and tell you when there is one. Nothing is installed unless you choose it. On Windows, "Update now" downloads the installer from GitHub, checks it and starts it. On Linux, it opens the download page.
+- **From the Microsoft Store:** the Store updates the program, following the update settings of the Store on your computer. The program does not look for updates itself.
+
+We try to help with problems you report by email, but we do not promise a response time, that every fault will be fixed, or that the program will be developed for any length of time.
 
 ## 10. No warranty
 
@@ -61,7 +69,7 @@ As far as the law allows, we are not liable for lost photos or data, lost income
 
 ## 12. Ending these terms
 
-Your licence lasts for as long as you keep to these terms. If you break them (for example by selling or rebranding the program), your licence ends and you must stop using the program. You may stop using the program at any time by uninstalling it; your photos and catalog stay on your computer.
+Your licence lasts for as long as you keep to these terms. If you break them (for example by selling or rebranding the program), your licence ends and you must stop using the program. You may stop using the program at any time by uninstalling it; your photos and catalog stay on your computer. The version from the Microsoft Store keeps its catalog in the `Lucent Raw` folder in your user folder, which stays when you uninstall; its preferences are removed.
 
 ## 13. Changes to these terms
 

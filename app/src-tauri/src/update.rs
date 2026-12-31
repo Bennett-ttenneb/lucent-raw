@@ -27,13 +27,14 @@ pub const DONATE_URL: &str = "https://www.paypal.com/donate/?business=bbotnicsin
 /// Like DONATE_URL it is a fixed address in the program. Making it empty hides the "Pay by card" button.
 pub const CARD_URL: &str = "https://quotes-invoices-app.vercel.app/coffee.html";
 
+// Neither payment page is offered in a Store copy: the Store only allows donations through payment systems it accepts.
 pub fn card_url() -> Option<&'static str> {
-    CARD_URL.starts_with("https://").then_some(CARD_URL)
+    (!packaged() && CARD_URL.starts_with("https://")).then_some(CARD_URL)
 }
 
 /// The donation page, or nothing when there is none (empty, or not an https address).
 pub fn donate_url() -> Option<&'static str> {
-    DONATE_URL.starts_with("https://").then_some(DONATE_URL)
+    (!packaged() && DONATE_URL.starts_with("https://")).then_some(DONATE_URL)
 }
 
 /// A version as numbers that sort: major, minor, patch, then the build number: "-testN" first, then "-betaN" (every beta sorts after

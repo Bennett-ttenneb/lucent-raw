@@ -31,6 +31,8 @@ export interface MockOptions {
   newerVersion?: string
   /** the donation button is shown (it is hidden by default so the other tests see the plain page) */
   donate?: boolean
+  /** a copy from the Microsoft Store (?store=1) */
+  store?: boolean
   /** switching the AI connection on fails (the browser tests use ?mcpfail=1) */
   mcpFail?: boolean
   /** making a book PDF fails (the browser tests use ?bookfail=1) */
@@ -434,6 +436,7 @@ export function createMockApi(seedCount = 96, opts: MockOptions = {}): Api {
     catalogLastBackup: async () => lastBackup,
     licenceStatus: async () => licenceNow(),
     appVersion: async () => (typeof location !== 'undefined' && new URLSearchParams(location.search).get('appVersion')) || '0.1.0-beta1',
+    storeCopy: async () => !!opts.store,
     updateCheck: async () => (opts.newerVersion ? { current: '0.1.0-beta1', latest: opts.newerVersion, url: `https://github.com/Bennett-ttenneb/lucent-raw/releases/tag/v${opts.newerVersion}`, installer: { name: 'Lucent.Raw_setup.exe', size: 342_000_000 } } : { current: '0.1.0-beta1', latest: null, url: null, installer: null }),
     updateOpen: async () => undefined,
     updateInstall: () => new Promise<void>((r) => setTimeout(r, 1500)),

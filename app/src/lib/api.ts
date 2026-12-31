@@ -15,6 +15,7 @@ function mockFromUrl(): Api {
     noFaces: q.get('nofaces') === '1',
     newerVersion: q.get('newer') ?? undefined,
     donate: q.get('donate') === '1',
+    store: q.get('store') === '1',
     failPreview: q.get('failpreview') === '1',
     mcpFail: q.get('mcpfail') === '1',
     bookFail: q.get('bookfail') === '1',

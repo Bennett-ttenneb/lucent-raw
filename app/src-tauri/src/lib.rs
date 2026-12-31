@@ -2497,6 +2497,12 @@ fn app_version(app: tauri::AppHandle) -> String {
     app.package_info().version.to_string()
 }
 
+/// Whether this copy came from the Microsoft Store, which then does the updating.
+#[tauri::command]
+fn store_copy() -> bool {
+    update::packaged()
+}
+
 /// Ask GitHub whether a newer version has been published. Nothing is downloaded or installed.
 #[tauri::command]
 async fn update_check(app: tauri::AppHandle) -> Result<update::Update, String> {
@@ -3821,6 +3827,7 @@ pub fn run() {
             watermark_list,
             watermark_remove,
             card_url,
+            store_copy,
             card_open,
             folder_sync_run,
             photo_rename_copy,

@@ -453,7 +453,7 @@ export function PreferencesDialog() {
         <fieldset className="export-group">
           <legend>Updates</legend>
           <ul className="plain-list">
-            <li>This program never updates itself, never asks for a new purchase to keep working, and never stops you opening your photos.</li>
+            <li>This program never asks for a new purchase to keep working and never stops you opening your photos.</li>
             <li>A licence key for version 1 works in every 1.x version.</li>
             <li>When a newer version needs a different catalog layout, a copy of your catalog is made first (in the catalog's backups folder), and the older program can still be installed.</li>
             <li>Your edits can also be kept beside the photos as sidecar files (Catalogs &gt; Sidecar files), so they survive without the catalog.</li>

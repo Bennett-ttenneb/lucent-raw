@@ -1058,6 +1058,8 @@ export interface Api {
   licenceStatus(): Promise<LicenceStatus>
   /** The version of this copy, as the installer names it. */
   appVersion(): Promise<string>
+  /** Whether this copy came from the Microsoft Store, which then does the updating. */
+  storeCopy(): Promise<boolean>
   /** Ask GitHub whether a newer version has been published. `latest` is set only when there is one. */
   updateCheck(): Promise<{ current: string; latest: string | null; url: string | null; installer: { name: string; size: number } | null }>
   /** "Update now": download that release's installer (checked against GitHub's checksum), start it and close the program. Windows only. */
