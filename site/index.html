@@ -45,6 +45,11 @@
   .small { font-size: 14px; color: var(--muted); }
   section { padding: 56px 0; border-top: 1px solid var(--border); }
   .shot { display: block; width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--border); margin-top: 32px; }
+  .shots { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); margin-bottom: 24px; }
+  .shots figure { margin: 0; }
+  .shots .shot { margin: 0 0 10px; }
+  .shots figcaption { color: var(--muted); font-size: 15px; }
+  .shots b { color: var(--text); }
   .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
   .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
   .steps { counter-reset: s; list-style: none; padding: 0; display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
@@ -75,8 +80,8 @@
       <p class="lead">Lucent Raw is a free RAW photo organiser and editor for Windows and Linux. Your photos and your catalog stay on your own computer. No subscription, no account, nothing uploaded.</p>
       <a class="btn" href="https://github.com/Bennett-ttenneb/lucent-raw/releases/download/v0.1.0-beta30/Lucent.Raw_0.1.0-beta30_x64-setup.exe">Download for Windows (beta 30)</a>
       <p class="small">About 327 MB. Linux (.AppImage and .deb) is on the <a href="https://github.com/Bennett-ttenneb/lucent-raw/releases/tag/v0.1.0-beta30">release page</a>. <a href="#download">Read this before you install.</a></p>
-      <img class="shot" src="img/develop.png" width="1440" height="900" alt="The Lucent Raw Develop screen: presets on the left, the picture in the middle, histogram, masks and basic sliders on the right, and a strip of photos along the bottom.">
-      <p class="small">The Develop screen, shown with sample images.</p>
+      <img class="shot" src="img/develop.jpg" width="1600" height="1000" alt="The Lucent Raw Develop screen: presets on the left, the picture in the middle, histogram, masks and basic sliders on the right, and a strip of photos along the bottom.">
+      <p class="small">The Develop screen. The landscapes in these pictures are computer-drawn, not photographs.</p>
     </div>
 
     <section id="download" aria-labelledby="dl-h">
@@ -91,6 +96,11 @@
 
     <section id="features" aria-labelledby="feat-h">
       <h2 id="feat-h">What you get</h2>
+    <div class="shots">
+      <figure><a href="img/library.jpg"><img class="shot" src="img/library.jpg" width="1600" height="1000" loading="lazy" alt="The Library: a grid of landscapes with star ratings, folders on the left and keywords on the right."></a><figcaption><b>Library.</b> Import, rate, label and find your photos.</figcaption></figure>
+      <figure><a href="img/masks.jpg"><img class="shot" src="img/masks.jpg" width="1600" height="1000" loading="lazy" alt="A gradient mask shown in red over the sky of a green valley."></a><figcaption><b>Masks.</b> Change one part of the picture and leave the rest alone.</figcaption></figure>
+      <figure><a href="img/relight.jpg"><img class="shot" src="img/relight.jpg" width="1600" height="1000" loading="lazy" alt="A warm virtual light placed on a mountain ridge under a night sky."></a><figcaption><b>Relight.</b> Add lights after the shot and choose where they sit.</figcaption></figure>
+    </div>
       <div class="grid">
         <div class="card"><h3>Free, and yours</h3><p>No subscription, no account, no trial clock. It works with no internet.</p></div>
         <div class="card"><h3>Everything on your computer</h3><p>The catalog, the previews and the editing models all run on your machine. Nothing is uploaded.</p></div>
