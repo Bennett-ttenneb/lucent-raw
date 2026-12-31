@@ -14,7 +14,9 @@ struct State {
 }
 
 fn file(app: &AppHandle) -> Option<PathBuf> {
-    app.path().app_config_dir().ok().map(|d| d.join("window.json"))
+    // a Store copy keeps its own: in the ordinary version's folder it would change that version's window too
+    let dir = if crate::update::packaged() { app.path().home_dir().map(|d| d.join("Lucent Raw")) } else { app.path().app_config_dir() };
+    dir.ok().map(|d| d.join("window.json"))
 }
 
 fn read(app: &AppHandle) -> Option<State> {

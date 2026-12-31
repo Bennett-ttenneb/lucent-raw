@@ -15,7 +15,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 pub static DOWNLOADED: AtomicU64 = AtomicU64::new(0);
 pub static TOTAL: AtomicU64 = AtomicU64::new(0);
 
-const RELEASES_API: &str = "https://api.github.com/repos/Bennett-ttenneb/lucent-raw/releases?per_page=30";
+// ten, not more: every release carries its notes, and thirty of them once grew past the size `check` will read
+const RELEASES_API: &str = "https://api.github.com/repos/Bennett-ttenneb/lucent-raw/releases?per_page=10";
 pub const RELEASES_PAGE: &str = "https://github.com/Bennett-ttenneb/lucent-raw/releases";
 
 /// Where the "Buy the developer a coffee" button goes: a PayPal donation page made from the developer's PayPal address. Making this
@@ -130,8 +131,24 @@ pub fn newest(current: &str, releases_json: &str) -> Result<Update, String> {
     })
 }
 
+/// Whether this copy runs from an MSIX package (the Microsoft Store): the Store replaces its files, so the program must not.
+pub fn packaged() -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        use windows_sys::Win32::{Foundation::APPMODEL_ERROR_NO_PACKAGE, Storage::Packaging::Appx::GetCurrentPackageFullName};
+        let mut len = 0u32;
+        // SAFETY: a length of 0 with no buffer only asks whether there is a package
+        unsafe { GetCurrentPackageFullName(&mut len, std::ptr::null_mut()) != APPMODEL_ERROR_NO_PACKAGE }
+    }
+    #[cfg(not(target_os = "windows"))]
+    false
+}
+
 /// Ask GitHub. Fails (with words for the person) when there is no internet or GitHub does not answer in a few seconds.
 pub fn check(current: &str) -> Result<Update, String> {
+    if packaged() {
+        return Err("The Microsoft Store keeps this copy up to date.".to_string());
+    }
     let agent = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(8)).redirects(0).build();
     let answer = agent
         .get(RELEASES_API)

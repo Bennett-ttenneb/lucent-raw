@@ -3717,7 +3717,17 @@ pub fn run() {
                     (r, parent.join(catalogs::FILE_NAME), parent.join("catalogs"))
                 }
                 _ => {
-                    let d = app.path().app_data_dir()?;
+                    let mut d = app.path().app_data_dir()?;
+                    if update::packaged() {
+                        // Windows deletes a Store copy's app data when it is uninstalled, and the catalog must outlive that. Not Pictures or
+                        // Documents: OneDrive often syncs those, which can damage a database that is open.
+                        let home = app.path().home_dir()?.join("Lucent Raw");
+                        let failed = catalogs::bring_over(&d, &home);
+                        d = home;
+                        if !failed.is_empty() {
+                            let _ = std::fs::create_dir_all(&d).and_then(|_| std::fs::write(d.join("not-brought-over.txt"), failed.join("\n")));
+                        }
+                    }
                     dcp::set_user_dir(d.join("dcp-profiles"));
                     watermarks::set_dir(d.join("watermarks"));
                     lut::set_dir(d.join("looks"));
@@ -3744,6 +3754,8 @@ pub fn run() {
             };
             let _ = cat.prune_orphan_previews();
             let _ = reg.save(&file);
+            let dirs: Vec<PathBuf> = reg.items.iter().map(|e| PathBuf::from(&e.path)).collect();
+            std::thread::spawn(move || dirs.iter().for_each(|d| drop(catalogs::bring_previews(d))));
             let st = app.state::<AppState>();
             *st.previews.lock().unwrap() = cat.previews_dir();
             schedule_backup(&wanted_or_first(&reg, &first));
